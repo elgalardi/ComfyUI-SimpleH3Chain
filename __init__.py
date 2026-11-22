@@ -683,6 +683,16 @@ class SimpleH3ChainContext(_chain.MiniMaxH3ChainContext):
 
         index = int(state["index"])
         plan = state["plan"]
+        planned_fingerprint = str(plan.get("compatibility", {}).get("generation_fingerprint") or "")
+        planned_type = (planned_fingerprint.split(":type=", 1)[1].split(":", 1)[0]
+                        if ":type=" in planned_fingerprint else "")
+        if planned_type and not str(block_config or "").strip() and planned_type != context_type:
+            # ComfyUI evaluates the Plan's IS_CHANGED without the prompt, so a Context-only change can leave
+            # a cached Plan built for the other mode; its frame counts would then be wrong for this Context.
+            raise ValueError(
+                "Simple H3 Context is set to %s, but the cached Plan was built for %s. Change any Plan "
+                "widget (for example output_name) or re-run the director so the Plan is rebuilt, then queue again."
+                % (context_type, planned_type))
         current_shot = plan["shots"][index - 1]
         planned_trim = max(
             0,
@@ -826,6 +836,9 @@ class SimpleH3ChainContext(_chain.MiniMaxH3ChainContext):
             head_trim = max(0, int(trim))
             tail_trim = max(0, int(planned_trim) - head_trim)
             trim_contract = _SplitTrim(head_trim, tail_trim)
+        elif visual_cut:
+            # A cut repeats no head: its trim is only H3-grid tail padding, also when audio context is on.
+            trim_contract = _SplitTrim(0, planned_trim)
         else:
             trim_contract = planned_trim
         return (out, trim_contract, True, latent)
@@ -1115,12 +1128,18 @@ class SimpleH3ChainAssemble(_chain.MiniMaxH3ChainAssemble):
             else:
                 _chain._safe_unlink(resolved)
 
+        # Only this chain's own artifacts go; final/ (videos saved by earlier runs) and anything else
+        # that shares the folder are never touched.
+        artifacts = {"previews", "checkpoints", "reviews", "source", "manifest.json", "plan.json",
+                     "workflow.json", "api_prompt.json"}
+
         def remove(attempt=0):
             if not os.path.isdir(run_dir):
                 return
             try:
                 for name in os.listdir(run_dir):
-                    purge(os.path.join(run_dir, name))
+                    if name in artifacts:
+                        purge(os.path.join(run_dir, name))
             except OSError as exc:
                 if attempt >= 3:
                     _chain._LOG.warning(
@@ -1168,8 +1187,8 @@ class SimpleH3ChainAssemble(_chain.MiniMaxH3ChainAssemble):
             "temporary final preview ready; " + (
                 "kept recovery artifacts for downstream refinement"
                 if bool(preserve_recovery) else
-                "removed this run's segments, checkpoints, prompts, reviews, "
-                "manifest and permanent output"
+                "removed this run's segments, checkpoints, prompts, reviews "
+                "and manifest; earlier saved finals were kept"
             )
         )
         _chain._LOG.info("Simple H3 %s -> %s", status, preview_path)

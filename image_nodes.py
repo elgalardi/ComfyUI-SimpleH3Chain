@@ -252,6 +252,7 @@ class SimpleH3ImageSelect:
         gray = 0.2126 * x[:, :1] + 0.7152 * x[:, 1:2] + 0.0722 * x[:, 2:3]
         kernel = torch.tensor([[0.,1.,0.],[1.,-4.,1.],[0.,1.,0.]], device=x.device).view(1,1,3,3)
         sharp = torch.log1p(F.conv2d(gray, kernel, padding=1).var(dim=(1,2,3)) * 1000)
+        count = int(candidate_view.shape[0])  # candidates actually scored (skip can leave only one)
         if selection == "sharpest" or count == 1:
             scores = sharp
         else:
@@ -265,7 +266,7 @@ class SimpleH3ImageSelect:
             stability = 1 - (delta - delta.min()) / (delta.max() - delta.min() + 1e-8)
             scores = 0.82 * sharp_n + 0.18 * stability
         index = start + int(torch.argmax(scores).item())
-        return frames[index:index + 1].clone(), frames, index, f"selected frame {index}/{count - 1} by {selection}"
+        return frames[index:index + 1].clone(), frames, index, f"selected frame {index}/{frames.shape[0] - 1} by {selection}"
 
 
 class SimpleH3DimensionsScale:

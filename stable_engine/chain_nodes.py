@@ -876,8 +876,17 @@ def _normalize_plan(
         # differently from every later masked overlap. Keeping all earlier
         # shots untouched preserves one identical seam contract throughout.
         recovered_frames = (len(shots) - 1) * context_length
-
         last = shots[-1]
+        # Recovering every earlier overlap in the last scene makes it grow with the scene count (20 x 10 s
+        # gave a 41 s final scene: more VRAM and time at the very end of a long run). Keep the final scene
+        # at most twice the longest other scene; the summary reports any time not recovered.
+        longest_other = max(int(shot["raw_frames"]) for shot in shots[:-1])
+        ceiling = max(2 * longest_other, int(last["raw_frames"]))
+        while recovered_frames > 0 and _h3_frame_length_at_least(
+                int(last["delivered_frames"]) + recovered_frames + context_length) > ceiling:
+            recovered_frames -= 1
+        unrecovered = (len(shots) - 1) * context_length - recovered_frames
+
         desired_delivered = int(last["delivered_frames"]) + recovered_frames
         compensated_raw = _h3_frame_length_at_least(
             desired_delivered + context_length
@@ -885,10 +894,14 @@ def _normalize_plan(
         tail_padding = compensated_raw - desired_delivered - context_length
         last["raw_frames"] = compensated_raw
         last["delivered_frames"] = desired_delivered
+        # Kept in step so an imported-video replan keeps the recovered time instead of resetting it.
+        last["requested_delivered_frames"] = desired_delivered
         last["audio_duration_seconds"] = compensated_raw / float(FPS)
         last["duration_compensated"] = True
         last["masked_time_recovery_frames"] = recovered_frames
         last["tail_padding_frames"] = tail_padding
+        if unrecovered:
+            last["masked_time_unrecovered_frames"] = unrecovered
         stitched_frames += recovered_frames
 
     for shot in shots[:-1]:
@@ -938,6 +951,10 @@ def _normalize_plan(
         "audio=%s; run=%s" %
         (len(shots), stitched_frames, stitched_frames / float(FPS), width,
          height, context_length, audio_mode, plan["run_name"]))
+    unrecovered = sum(int(shot.get("masked_time_unrecovered_frames", 0)) for shot in shots)
+    if unrecovered:
+        plan["summary"] += ("; final scene capped at twice the longest scene: %.2fs of overlap time "
+                            "not recovered" % (unrecovered / float(FPS)))
     return plan
 
 
@@ -2590,7 +2607,7 @@ class MiniMaxH3ChainSegmentSave:
             fingerprint = str(
                 plan.get("compatibility", {}).get("generation_fingerprint") or ""
             )
-            if any(f"type={mode}" in fingerprint for mode in ("masked_av", "transfer_av")):
+            if any(f"type={mode}" in fingerprint for mode in ("masked_av", "transfer_av", "composed_av")):
                 raw_waveform = audio.get("_simple_h3_raw_waveform")
                 raw_audio_frames = int(
                     audio.get("_simple_h3_raw_frames", shot["raw_frames"])
@@ -2621,6 +2638,10 @@ class MiniMaxH3ChainSegmentSave:
         )) or delivery_images is not None
         if encode_scene_preview:
             os.makedirs(os.path.dirname(paths["segment"]), exist_ok=True)
+        elif index == 1:
+            _LOG.warning(
+                "H3 Chain scene 1 is saved latent-only (base_preview=false and no delivery_images): "
+                "the final Assemble needs scene videos, so connect delivery_images or set base_preview=true.")
         os.makedirs(os.path.dirname(paths["checkpoint"]), exist_ok=True)
         archives = _write_run_archives(plan, prompt, extra_pnginfo)
         previous_metadata = None
@@ -3527,7 +3548,7 @@ def _generated_audio(manifest: dict[str, Any]) -> dict[str, Any]:
     fingerprint = str(
         manifest.get("compatibility", {}).get("generation_fingerprint") or ""
     )
-    if not any(f"type={mode}" in fingerprint for mode in ("masked_av", "transfer_av")):
+    if not any(f"type={mode}" in fingerprint for mode in ("masked_av", "transfer_av", "composed_av")):
         return {"waveform": torch.cat(waveforms, dim=-1),
                 "sample_rate": int(sample_rate)}
 
@@ -3564,8 +3585,17 @@ def _generated_audio(manifest: dict[str, Any]) -> dict[str, Any]:
     first_checkpoint = _absolute_output_path(first["checkpoint"])
     first_tensors = _st_load(first_checkpoint)
     first_wave = first_tensors.get("masked_raw_audio")
+    first_head_samples = 0
     if first_wave is None:
         first_wave = first_tensors["delivered_audio"]
+    else:
+        # Scene 1 continuing an imported video starts its raw audio with the
+        # repeated imported-context head; the picture delivers only after it.
+        first_head_frames = max(0, min(
+            int(manifest.get("compatibility", {}).get("context_length", 39)),
+            int(first.get("raw_frames", first["delivered_frames"]))
+            - int(first["delivered_frames"])))
+        first_head_samples = int(round(first_head_frames / float(FPS) * sample_rate))
     channels = int(first_wave.shape[1])
     audio_out = torch.empty(
         (1, channels, total_samples), dtype=first_wave.dtype, device="cpu"
@@ -3577,7 +3607,7 @@ def _generated_audio(manifest: dict[str, Any]) -> dict[str, Any]:
     first_relative_samples = int(round(
         first_active_frames / float(FPS) * sample_rate
     ))
-    first_wave = first_wave[..., :first_relative_samples]
+    first_wave = first_wave[..., first_head_samples:first_head_samples + first_relative_samples]
     first_wave = conform_masked_span(
         first_wave, first_end, "Simple H3 masked_av clip 1 audio"
     )
@@ -4328,6 +4358,11 @@ class MiniMaxH3ChainAssemble:
             segment_paths.append(_absolute_output_path(prelude["video"]))
             delivered_frames.append(prelude_frames)
         for item in segments:
+            if not item.get("segment"):
+                raise ValueError(
+                    "H3 chain scene %s was saved without a video (latent-only checkpoint), so there is "
+                    "nothing to assemble. Connect refined images to Save Scene's delivery_images or set "
+                    "the Plan's base_preview=true." % item.get("index", "?"))
             path = _absolute_output_path(item["segment"])
             if not os.path.isfile(path):
                 raise FileNotFoundError("H3 chain segment is missing: %s" % path)

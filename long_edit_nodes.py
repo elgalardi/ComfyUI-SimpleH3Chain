@@ -24,6 +24,8 @@ def _source_plan(total, source_id, request, seconds_per_block, seed, steps, mask
     if max_blocks:
         total = min(total, block * max_blocks)
     masked_av = masked_av or transfer_av
+    if masked_av:
+        block = max(block, 40)  # every block but the last must deliver the next block's 39-frame overlap
     seed = int(seed) % (1 << 64)
     shots = []
     start = 0
@@ -39,7 +41,8 @@ def _source_plan(total, source_id, request, seconds_per_block, seed, steps, mask
         if transfer_av and not last_block and total - start > delivered:
             # End intermediate blocks on the native grid, not in duplicated tail padding.
             aligned = max(56, 5 + 17 * round((delivered + prefix - 5) / 17))
-            delivered = min(total - start, aligned - prefix)
+            floor = prefix + 39 + (5 - (prefix + 39) % 17) % 17  # smallest grid length that still delivers 39
+            delivered = min(total - start, max(aligned, floor) - prefix)
         raw = max(5, delivered + prefix)
         raw += (5 - raw % 17) % 17
         index = len(shots) + 1
@@ -47,6 +50,15 @@ def _source_plan(total, source_id, request, seconds_per_block, seed, steps, mask
             "length": raw, "delivered_frames": delivered, "audio_start_frame": start,
             "seed": (seed + index - 1) % (1 << 64), "steps": int(steps)})
         start += delivered
+    if len(shots) > 1 and shots[-1]["delivered_frames"] < 24 and not max_blocks:
+        # A remainder under one second would cost a whole director call and sampling pass for a few frames:
+        # it joins the previous block instead (the previous block becomes the last one, tail padding allowed).
+        tail = shots.pop()
+        last = shots[-1]
+        prefix = 39 if masked_av and len(shots) > 1 else 0
+        last["delivered_frames"] += tail["delivered_frames"]
+        raw = max(5, last["delivered_frames"] + prefix)
+        last["length"] = raw + (5 - raw % 17) % 17
     payload = {"summary": f"Source video: {total} frames, {len(shots)} chronological blocks at 24 fps.",
         "director_mode": "Continuous Story", "prompt_prefix": "", "shots": shots}
     if masked_av:
@@ -55,11 +67,48 @@ def _source_plan(total, source_id, request, seconds_per_block, seed, steps, mask
         f"{total} source frames / {total / 24.0:.3f}s -> {len(shots)} block(s); padding excluded from delivery")
 
 
+def _ffmpeg_binary():
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:  # ComfyUI portable often has no FFmpeg on PATH, but VHS brings imageio-ffmpeg
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _video_tools():
-    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    ffmpeg, ffprobe = _ffmpeg_binary(), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
         raise RuntimeError("Source Video File nodes need ffmpeg and ffprobe on PATH. Restart ComfyUI after installing FFmpeg.")
     return ffmpeg, ffprobe
+
+
+def _video_duration(metadata):
+    """Duration of the video stream itself; MKV/WebM keep it in tags, and the container duration can be the
+    longer audio stream, which would plan frames that do not exist."""
+    stream = metadata["streams"][0]
+    candidates = []
+    if stream.get("duration"):
+        candidates.append(float(stream["duration"]))
+    tag = (stream.get("tags") or {}).get("DURATION") or (stream.get("tags") or {}).get("duration")
+    if tag:
+        try:
+            hours, minutes, seconds = str(tag).split(":")
+            candidates.append(int(hours) * 3600 + int(minutes) * 60 + float(seconds))
+        except ValueError:
+            pass
+    try:
+        frames = int(stream.get("nb_frames") or 0)
+        num, den = (int(x) for x in str(stream.get("avg_frame_rate") or "0/1").split("/"))
+        if frames > 0 and num > 0 and den > 0:
+            candidates.append(frames * den / num)
+    except (TypeError, ValueError, ZeroDivisionError):
+        pass
+    if candidates:
+        return min(candidates)
+    return float(metadata["format"]["duration"])
 
 
 def _video_path(video):
@@ -77,28 +126,46 @@ def _video_signature(path):
     return hashlib.sha256(f"{path}|{stat.st_size}|{stat.st_mtime_ns}".encode("utf-8")).hexdigest()[:16]
 
 
+def _linked(prompt, unique_id, name):
+    """True when the input is wired in the submitted graph; asking ComfyUI for an unwired lazy input fails."""
+    if not isinstance(prompt, dict) or unique_id is None:
+        return True
+    value = (prompt.get(str(unique_id)) or {}).get("inputs", {}).get(name)
+    return isinstance(value, list) and len(value) == 2
+
+
 def _source_audio_from_vhs(prompt, unique_id, seconds):
-    loaders = [node for node_id, node in (prompt or {}).items()
+    loaders = [(node_id, node) for node_id, node in (prompt or {}).items()
                if node.get("class_type") == "VHS_LoadVideo"
                and SimpleH3SourceVideoVHSPlan._uses_source(prompt, unique_id, node_id)]
+    if len(loaders) > 1:  # prefer the source loader: the one whose cap/skip come from Block Parameters
+        wired = [(node_id, node) for node_id, node in loaders
+                 if any(isinstance(value, list) and len(value) == 2
+                        and (prompt.get(str(value[0])) or {}).get("class_type") == "SimpleH3SourceVideoVHSParams"
+                        for value in node.get("inputs", {}).values())]
+        loaders = wired or loaders
     if len(loaders) != 1:
         raise ValueError("Original video audio needs one upstream VHS Load Video (Upload).")
+    loaders = [loaders[0][1]]
     selected = loaders[0].get("inputs", {}).get("video")
     if not isinstance(selected, str):
         raise ValueError("Select the source video directly in VHS Load Video (Upload).")
     path = Path(folder_paths.get_annotated_filepath(selected)).resolve()
     if not path.is_relative_to(Path(folder_paths.get_input_directory()).resolve()) or not path.is_file():
         raise ValueError("Select an existing input video for the original audio.")
-    ffmpeg, ffprobe = _video_tools()
-    process_options = {"capture_output": True, "check": True,
+    ffmpeg = _ffmpeg_binary()
+    if not ffmpeg:
+        raise RuntimeError("Original video audio needs FFmpeg (on PATH or through VHS's imageio-ffmpeg).")
+    process_options = {"capture_output": True,
                        "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
-    probe = subprocess.run([ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries",
-        "stream=index", "-of", "json", str(path)], **process_options)
-    if not json.loads(probe.stdout).get("streams"):
-        return None
     result = subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-i", str(path),
         "-map", "0:a:0", "-vn", "-sn", "-dn", "-af", "aresample=48000:async=1:first_pts=0,apad", "-t", f"{float(seconds):.9f}",
         "-ar", "48000", "-ac", "2", "-f", "f32le", "pipe:1"], **process_options)
+    if result.returncode != 0:
+        message = result.stderr.decode("utf-8", "replace")
+        if "matches no streams" in message or "does not contain any stream" in message:
+            return None  # the video has no audio track
+        raise RuntimeError("FFmpeg could not read the original audio: " + message.strip()[-300:])
     waveform = torch.from_numpy(np.frombuffer(result.stdout, dtype=np.float32).copy()).reshape(-1, 2).T.unsqueeze(0)
     samples = round(float(seconds) * 48000)
     waveform = waveform[..., :samples]
@@ -118,9 +185,14 @@ def _decode_video_window(source, start, count):
     result = subprocess.run(args, capture_output=True, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     pixels = np.frombuffer(result.stdout, dtype=np.uint8)
     frame_size = source["width"] * source["height"] * 3
-    if len(pixels) != count * frame_size:
-        raise ValueError(f"Source block expected {count} frames but decoded {len(pixels) // frame_size}. Check video duration/rotation metadata.")
-    return torch.from_numpy(pixels.reshape(count, source["height"], source["width"], 3).copy()).float().div_(255)
+    decoded = len(pixels) // frame_size
+    if len(pixels) % frame_size or decoded < 1 or count - decoded > 24:
+        raise ValueError(f"Source block expected {count} frames but decoded {decoded}. Check video duration/rotation metadata.")
+    frames = torch.from_numpy(pixels[:decoded * frame_size].reshape(decoded, source["height"], source["width"], 3).copy()).float().div_(255)
+    if decoded < count:  # the video ended a few frames early: hold its last frame
+        print(f"[Simple H3] source block decoded {decoded}/{count} frames; holding the last frame")
+        frames = torch.cat((frames, frames[-1:].expand(count - decoded, -1, -1, -1)), dim=0)
+    return frames
 
 
 class SimpleH3SourceVideoPlan:
@@ -151,8 +223,8 @@ class SimpleH3SourceVideoPlan:
 
 class SimpleH3SourceVideoFilePlan(SimpleH3SourceVideoPlan):
     @classmethod
-    def INPUT_TYPES(cls):
-        fields = dict(super().INPUT_TYPES()["required"])
+    def _base_input_types(cls):
+        fields = dict(SimpleH3SourceVideoPlan.INPUT_TYPES()["required"])
         fields.pop("images")
         return {"required": {"video": ("STRING", {"default": "", "tooltip": "Absolute local video path. No upload or full-video frame loading."}),
             "max_seconds": ("FLOAT", {"default": 30.0, "min": 0.0, "max": 86400.0}), **fields}}
@@ -163,26 +235,36 @@ class SimpleH3SourceVideoFilePlan(SimpleH3SourceVideoPlan):
     DESCRIPTION = "Probe duration/dimensions and decode only one canvas frame. Current File Block seeks and decodes each window inside the chain loop."
 
     @classmethod
+    def INPUT_TYPES(cls):
+        types = cls._base_input_types()
+        types["hidden"] = {"prompt": "PROMPT", "unique_id": "UNIQUE_ID"}
+        return types
+
+    @classmethod
     def IS_CHANGED(cls, video, **kwargs):
         return _video_signature(_video_path(video))
 
-    def build(self, video, max_seconds=30.0, request="", seconds_per_block=10.0, seed=0, steps=6):
+    def build(self, video, max_seconds=30.0, request="", seconds_per_block=10.0, seed=0, steps=6,
+              prompt=None, unique_id=None):
         path = _video_path(video)
         _, ffprobe = _video_tools()
         result = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_streams", "-show_format", "-of", "json", str(path)],
             capture_output=True, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         metadata = json.loads(result.stdout)
         stream = metadata["streams"][0]
-        duration = float(stream.get("duration") or metadata["format"]["duration"])
+        duration = _video_duration(metadata)
         if float(max_seconds) > 0:
             duration = min(duration, float(max_seconds))
         source = {"path": str(path), "signature": _video_signature(path), "width": int(stream["width"]),
-            "height": int(stream["height"]), "frames": max(1, round(duration * 24))}
+            "height": int(stream["height"]), "frames": max(1, math.floor(duration * 24 + 1e-6))}
         for side in stream.get("side_data_list", []):
             if abs(float(side.get("rotation", 0))) % 180 == 90:
                 source["width"], source["height"] = source["height"], source["width"]
                 break
-        plan = _source_plan(source["frames"], source["signature"], request, seconds_per_block, seed, steps)
+        masked = SimpleH3SourceVideoVHSPlan._masked_context(prompt, unique_id, False)
+        transfer = SimpleH3SourceVideoVHSPlan._transfer_context(prompt, unique_id)
+        plan = _source_plan(source["frames"], source["signature"], request, seconds_per_block, seed, steps,
+                            masked, transfer)
         return (*plan, _decode_video_window(source, 0, 1), source)
 
 
@@ -329,7 +411,7 @@ class SimpleH3SourceVideoVHSPlan(SimpleH3SourceVideoPlan):
     def _transfer_context(prompt, unique_id):
         return isinstance(prompt, dict) and unique_id is not None and any(
             node.get("class_type") == "SimpleH3ChainContext"
-            and node.get("inputs", {}).get("context_type") == "transfer_av"
+            and str(node.get("inputs", {}).get("context_type")) == "transfer_av"
             and SimpleH3SourceVideoVHSPlan._uses_source(prompt, node_id, unique_id)
             for node_id, node in prompt.items())
 
@@ -349,10 +431,11 @@ class SimpleH3SourceVideoVHSPlan(SimpleH3SourceVideoPlan):
     def _masked_context(prompt, unique_id, fallback):
         if not isinstance(prompt, dict) or unique_id is None:
             return bool(fallback)
-        modes = {node.get("inputs", {}).get("context_type", "masked_av")
+        modes = {value for value in (node.get("inputs", {}).get("context_type", "masked_av")
                  for node_id, node in prompt.items()
                  if node.get("class_type") == "SimpleH3ChainContext"
-                 and SimpleH3SourceVideoVHSPlan._uses_source(prompt, node_id, unique_id)}
+                 and SimpleH3SourceVideoVHSPlan._uses_source(prompt, node_id, unique_id))
+                 if isinstance(value, str)}  # a widget converted to an input arrives as a link, not a mode
         if len(modes) > 1:
             raise ValueError("Source blocks need one Context mode per chain.")
         return next(iter(modes)) in ("masked_av", "transfer_av", "composed_av") if modes else bool(fallback)
@@ -413,7 +496,7 @@ class SimpleH3SourceVideoVHSMetadataPlan(SimpleH3SourceVideoVHSPlan):
             capture_output=True, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         metadata = json.loads(result.stdout)
         stream = metadata["streams"][0]
-        duration = float(stream.get("duration") or metadata["format"]["duration"])
+        duration = _video_duration(metadata)
         if float(max_seconds) > 0:
             duration = min(duration, float(max_seconds))
         width, height = int(stream["width"]), int(stream["height"])
@@ -469,17 +552,20 @@ class SimpleH3SourceVideoLoadedAVBlock(SimpleH3SourceVideoLoadedBlock):
     def INPUT_TYPES(cls):
         return {"required": {"images": ("IMAGE",), "state": ("H3_CHAIN_STATE",)},
                 "optional": {"source_audio": ("AUDIO", {"lazy": True}),
-                             "use_video_audio": ("BOOLEAN", {"default": False})}}
+                             "use_video_audio": ("BOOLEAN", {"default": False})},
+                "hidden": {"prompt": "PROMPT", "unique_id": "UNIQUE_ID"}}
 
-    def check_lazy_status(self, images, state, source_audio=None, use_video_audio=False):
-        return ["source_audio"] if use_video_audio and source_audio is None else []
+    def check_lazy_status(self, images, state, source_audio=None, use_video_audio=False, prompt=None, unique_id=None):
+        return ["source_audio"] if (use_video_audio and source_audio is None
+                                    and _linked(prompt, unique_id, "source_audio")) else []
 
-    def prepare(self, images, state, source_audio=None, use_video_audio=False):
+    def prepare(self, images, state, source_audio=None, use_video_audio=False, prompt=None, unique_id=None):
         outputs = super().prepare(images, state)
         if not use_video_audio:
             return (*outputs, None)
         if source_audio is None:
-            raise ValueError("Connect the current VHS block AUDIO output to source_audio.")
+            print("[Simple H3] use_video_audio is on but the VHS block AUDIO is not connected; no audio guide")
+            return (*outputs, None)
         if source_audio.get("_vhs_no_audio", False):
             return (*outputs, None)
         rate = int(source_audio["sample_rate"])
@@ -488,7 +574,18 @@ class SimpleH3SourceVideoLoadedAVBlock(SimpleH3SourceVideoLoadedBlock):
         # VHS has already applied skip/cap, including transfer_av pre-roll.
         # Only add native-frame-grid tail silence; never apply the offset twice.
         length = round(int(outputs[2]) * rate / 24)
-        waveform = source_audio["waveform"][..., :length].clone()
+        waveform = source_audio["waveform"]
+        try:
+            index, _, start, _, _ = self._window(state)
+            compatibility = state["plan"]["compatibility"]
+            encoded_prefix = 39 if compatibility["anchor_mode"] == "head" and index > 0 else 0
+            audio_prefix = min(39, start) if compatibility.get("transfer_av") else 0
+        except (KeyError, TypeError, IndexError, ValueError):
+            encoded_prefix = audio_prefix = 0
+        if encoded_prefix > audio_prefix:  # masked_av: silence under the placeholder Context replaces
+            import torch.nn.functional as audio_functional
+            waveform = audio_functional.pad(waveform, (round((encoded_prefix - audio_prefix) * rate / 24), 0))
+        waveform = waveform[..., :length].clone()
         if waveform.shape[-1] < length:
             import torch.nn.functional as audio_functional
             waveform = audio_functional.pad(waveform, (0, length - waveform.shape[-1]))

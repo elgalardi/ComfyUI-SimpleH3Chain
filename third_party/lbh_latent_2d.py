@@ -908,6 +908,7 @@ def load_model(name, device, precision):
     if dtype != torch.float32:
         model = model.to(dtype)
 
+    MODEL_CACHE.clear()  # keep at most one upscaler in memory (each name/device/precision used to stay forever)
     MODEL_CACHE[cache_key] = model
 
     arch_info = []

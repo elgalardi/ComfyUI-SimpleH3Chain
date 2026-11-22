@@ -13,7 +13,10 @@ def _resize_mask(mask, video):
         raise ValueError("Expected a 4D or 5D video noise mask.")
     target = video.shape[-3:] if video.ndim == 5 else video.shape[-2:]
     if mask.ndim == 4 and video.ndim == 5:
-        mask = mask.unsqueeze(2)
+        if mask.shape[0] == video.shape[2] and mask.shape[0] > 1:
+            mask = mask.permute(1, 0, 2, 3).unsqueeze(0)  # one mask per frame [T,1,H,W] -> [1,1,T,H,W]
+        else:
+            mask = mask.unsqueeze(2)
     return F.interpolate(mask.float(), size=target, mode="nearest").to(mask.dtype)
 
 

@@ -6,6 +6,14 @@ import torch
 import torch.nn.functional as F
 
 
+def _linked(prompt, unique_id, name):
+    """True when the input is wired in the submitted graph; asking ComfyUI for an unwired lazy input fails."""
+    if not isinstance(prompt, dict) or unique_id is None:
+        return True  # unknown graph: keep the old behaviour
+    value = (prompt.get(str(unique_id)) or {}).get('inputs', {}).get(name)
+    return isinstance(value, list) and len(value) == 2
+
+
 def _audio_length(audio, frames):
     if audio is None or audio.get('_vhs_no_audio', False):
         return None
@@ -21,7 +29,8 @@ class SimpleH3DirectTransferPrepare:
     @classmethod
     def INPUT_TYPES(cls):
         return {'required': {'images': ('IMAGE',), 'use_video_audio': ('BOOLEAN', {'default': True})},
-                'optional': {'source_audio': ('AUDIO', {'lazy': True})}}
+                'optional': {'source_audio': ('AUDIO', {'lazy': True})},
+                'hidden': {'prompt': 'PROMPT', 'unique_id': 'UNIQUE_ID'}}
 
     RETURN_TYPES = ('IMAGE', 'INT', 'INT', 'FLOAT', 'AUDIO', 'STRING')
     RETURN_NAMES = ('padded_frames', 'native_length', 'source_frames', 'director_seconds', 'guide_audio', 'status')
@@ -29,10 +38,11 @@ class SimpleH3DirectTransferPrepare:
     CATEGORY = 'MiniMax H3/Direct Transfer'
     DESCRIPTION = 'Prepare only the currently loaded clip. Pad the H3 frame grid at the tail, without history, loops or checkpoints.'
 
-    def check_lazy_status(self, images, use_video_audio=True, source_audio=None):
-        return ['source_audio'] if use_video_audio and source_audio is None else []
+    def check_lazy_status(self, images, use_video_audio=True, source_audio=None, prompt=None, unique_id=None):
+        return ['source_audio'] if (use_video_audio and source_audio is None
+                                    and _linked(prompt, unique_id, 'source_audio')) else []
 
-    def prepare(self, images, use_video_audio=True, source_audio=None):
+    def prepare(self, images, use_video_audio=True, source_audio=None, prompt=None, unique_id=None):
         count = int(images.shape[0])
         if count < 1:
             raise ValueError('Direct transfer needs at least one loaded source frame.')
@@ -86,7 +96,8 @@ class SimpleH3DirectTransferOutput:
     def INPUT_TYPES(cls):
         return {'required': {'images': ('IMAGE',), 'source_frames': ('INT', {'forceInput': True}),
                              'generated_audio': ('AUDIO',), 'use_video_audio': ('BOOLEAN', {'default': True})},
-                'optional': {'source_audio': ('AUDIO', {'lazy': True})}}
+                'optional': {'source_audio': ('AUDIO', {'lazy': True})},
+                'hidden': {'prompt': 'PROMPT', 'unique_id': 'UNIQUE_ID'}}
 
     RETURN_TYPES = ('IMAGE', 'AUDIO')
     RETURN_NAMES = ('images', 'audio')
@@ -94,15 +105,22 @@ class SimpleH3DirectTransferOutput:
     CATEGORY = 'MiniMax H3/Direct Transfer'
     DESCRIPTION = 'Remove temporary H3 tail padding and select original or generated audio. Never reads earlier runs.'
 
-    def check_lazy_status(self, images, source_frames, generated_audio, use_video_audio=True, source_audio=None):
-        return ['source_audio'] if use_video_audio and source_audio is None else []
+    def check_lazy_status(self, images, source_frames, generated_audio, use_video_audio=True, source_audio=None,
+                          prompt=None, unique_id=None):
+        return ['source_audio'] if (use_video_audio and source_audio is None
+                                    and _linked(prompt, unique_id, 'source_audio')) else []
 
-    def finish(self, images, source_frames, generated_audio, use_video_audio=True, source_audio=None):
+    def finish(self, images, source_frames, generated_audio, use_video_audio=True, source_audio=None,
+               prompt=None, unique_id=None):
         count = int(source_frames)
         if count < 1 or count > len(images):
             raise ValueError('Decoded direct clip is shorter than its current source frame count.')
         delivered = images[:count].clone() if count < len(images) else images
-        audio = _audio_length(source_audio if use_video_audio else generated_audio, count)
+        if use_video_audio and source_audio is None:
+            print('[Simple H3] Direct Transfer: use_video_audio is on but no source audio is connected; '
+                  'using the generated audio')
+        audio = _audio_length(source_audio if use_video_audio and source_audio is not None else generated_audio,
+                              count)
         return delivered, audio
 
 

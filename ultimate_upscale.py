@@ -238,15 +238,17 @@ def blend_weights(t, overlap_blend, overlap_mode):
     overlap_blend selects the transition shape."""
     if overlap_blend == "overwrite":
         return torch.ones_like(t) if overlap_mode == "later" else torch.zeros_like(t)
+    if overlap_mode != "earlier":
+        # 'later' gives most of the band to the new tile, but must still start from the finished content at the
+        # seam and reach the new tile before the band ends; the former 1 - step jumped at the band's inner edge.
+        t = torch.clamp(2.0 * t, 0.0, 1.0)
     if overlap_blend == "midpoint":
         step = (t >= 0.5).to(t.dtype)
     elif overlap_blend == "smoothstep":
         step = t * t * (3.0 - 2.0 * t)
     else:
         step = t
-    if overlap_mode == "earlier":
-        return step
-    return 1.0 - step
+    return step
 
 
 def _solve_equal_tiles(total_px, count, base_overlap_px, granularity):
