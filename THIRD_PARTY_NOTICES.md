@@ -14,3 +14,7 @@ Context Loop installation.
 ## Learned 2D latent upscaler
 
 `third_party/lbh_latent_2d.py` bundles the MIT-licensed LBH-123-AI inference implementation from https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler at commit f34cadb19f10fee7e36091b690cac39b4eb40573. Copyright (c) 2026 LBH-123-AI. License: licenses/LBH-Latent-Upscaler-MIT.txt. The standalone registration is removed. Simple H3 supplies its own public node, AV/mask handling and metadata preservation. Model weights are separate and are not included.
+
+## Text encoder key (Plato's Key)
+
+`text_encoder_key.py` adapts the Plato's Key CLIP patch from ComfyUI-H3-Text-Encoders by alisson-anjos (https://github.com/alisson-anjos/ComfyUI-H3-Text-Encoders, GNU GPL version 3; full text in LICENSE). The key file format, projection and encoder-parity rules follow that node so its published keys work unchanged. Local changes: the patch survives `clone()` (LoRA loaders and CLIP Set Last Layer), fewer controls, clearer errors. Key files are separate and are not included.
