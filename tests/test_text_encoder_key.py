@@ -1,5 +1,5 @@
-"""Simple H3 Text Encoder Key: projection math, encoder parity rules and clone survival, with a fake CLIP."""
-import importlib.util
+"""Simple H3 Text Encoder Key: same conditioning as the vendored Plato's Key patch, and it survives clone()."""
+import importlib
 import json
 from pathlib import Path
 import sys
@@ -45,8 +45,7 @@ class FakeCLIP:
         return {"q": [[(1, 1.0)] * 6]}
 
     def encode_from_tokens_scheduled(self, tokens, **kwargs):
-        model = self.cond_stage_model
-        shape = (1, 4, 6, 8) if model.layer == "all" else (1, 6, 8)
+        shape = (1, 4, 6, 8) if self.cond_stage_model.layer == "all" else (1, 6, 8)
         return [[torch.arange(torch.Size(shape).numel(), dtype=torch.float32).reshape(shape) / 10, {}]]
 
 
@@ -58,49 +57,52 @@ class TextEncoderKeyTests(unittest.TestCase):
         folder = types.ModuleType("folder_paths")
         folder.models_dir = str(cls.tmp)
         sys.modules["folder_paths"] = folder
-        spec = importlib.util.spec_from_file_location("simple_h3_key", ROOT / "text_encoder_key.py")
-        cls.m = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.m)
+        package = types.ModuleType("sh3_key_pkg")
+        package.__path__ = [str(ROOT)]
+        sys.modules["sh3_key_pkg"] = package
+        cls.m = importlib.import_module("sh3_key_pkg.text_encoder_key")
+        cls.pk = importlib.import_module("sh3_key_pkg.third_party.platos_key.nodes")
         torch.manual_seed(0)
-        cls.R, cls.mu_d, cls.mu_t = torch.randn(8, 12), torch.randn(8), torch.randn(12)
-        for name, meta, rows in (("one.safetensors", {"donor_layer": "-1"}, 8),
-                                 ("two.safetensors", {"donor_layers": json.dumps([-1, -3])}, 16)):
-            save_file({"R": torch.randn(rows, 12) if rows == 16 else cls.R, "scale": torch.tensor([2.0]),
-                       "donor_mean": torch.randn(rows) if rows == 16 else cls.mu_d, "target_mean": cls.mu_t},
+        for name, meta, rows, cols in (("one.safetensors", {"donor_layer": "-1"}, 8, 12),
+                                       ("two.safetensors", {"donor_layers": json.dumps([-1, -3])}, 16, 12),
+                                       ("h3.safetensors", {"donor_layer": "-1"}, 8, 5120)):
+            save_file({"R": torch.randn(rows, cols) * 0.01, "scale": torch.tensor([2.0]),
+                       "donor_mean": torch.randn(rows), "target_mean": torch.zeros(cols)},
                       str(cls.tmp / "clip_projections" / name), metadata=meta)
 
-    def keyed(self, name="one.safetensors", strength=1.0):
-        return self.m.SimpleH3TextEncoderKey().attach(FakeCLIP(), name, strength)[0]
+    def run_both(self, name, **kwargs):
+        ours = self.m.SimpleH3TextEncoderKey().attach(FakeCLIP(), name, 1.0, **kwargs)[0]
+        upstream = self.pk.PlatosKeyPatchCLIP().patch(FakeCLIP(), name, 1.0,
+                                                      inject_token0_sink=kwargs.get("first_word_fix", True))[0]
+        return [clip.encode_from_tokens_scheduled(clip.tokenize("hello", minimax_ref_items=[1])) for clip in (ours, upstream)]
 
-    def test_projection_and_h3_metadata(self):
-        clip = self.keyed()
-        cond = clip.encode_from_tokens_scheduled(clip.tokenize("hello"))
-        x = FakeCLIP().encode_from_tokens_scheduled(None)[0][0][:, 1:]  # <bos> dropped after encoding
-        expected = (x - self.mu_d) @ self.R * 2.0 + self.mu_t
-        self.assertTrue(torch.allclose(cond[0][0], expected, atol=1e-5))
-        self.assertEqual(tuple(cond[0][1]["minimax_token_tags"].shape), (1, 5))
-        self.assertEqual(cond[0][1]["pooled_output"].shape[-1], 12)
+    def test_same_conditioning_as_the_vendored_patch(self):
+        for name in ("one.safetensors", "two.safetensors", "h3.safetensors"):
+            ours, upstream = self.run_both(name)
+            self.assertTrue(torch.equal(ours[0][0], upstream[0][0]), name)
+            self.assertEqual(sorted(ours[0][1]), sorted(upstream[0][1]))
 
-    def test_raw_text_no_padding_and_layer_choice(self):
-        clip = self.keyed()
-        clip.encode_from_tokens_scheduled(clip.tokenize("hello", minimax_ref_items=[1]))
+    def test_first_word_fix_restores_token_zero_on_h3_keys(self):
+        on, _ = self.run_both("h3.safetensors", first_word_fix=True)
+        off, _ = self.run_both("h3.safetensors", first_word_fix=False)
+        self.assertEqual(on[0][0].shape[-1], 5120)
+        self.assertGreater(float(on[0][0][0, 0].pow(2).mean().sqrt()), 50.0)
+        self.assertLess(float(off[0][0][0, 0].pow(2).mean().sqrt()), 50.0)
+
+    def test_survives_clone_and_does_not_stack(self):
+        clip = self.m.SimpleH3TextEncoderKey().attach(FakeCLIP(), "one.safetensors", 1.0, True)[0]
+        copy = clip.clone()
+        copy.clip_layer(-2)
+        self.assertEqual(copy.encode_from_tokens_scheduled(copy.tokenize("x"))[0][0].shape[-1], 12)
+        again = self.m.SimpleH3TextEncoderKey().attach(clip, "one.safetensors", 1.0, True)[0]
+        self.assertEqual(again.encode_from_tokens_scheduled(again.tokenize("x"))[0][0].shape[-1], 12)
+        self.assertFalse(hasattr(FakeCLIP(), "_h3_key_args"))
+
+    def test_raw_text_without_padding(self):
+        clip = self.m.SimpleH3TextEncoderKey().attach(FakeCLIP(), "one.safetensors", 1.0, True)[0]
+        clip.tokenize("hello")
         self.assertEqual(clip.calls[-1], ("hello", "{}", 1))
-        self.assertEqual(clip.tokenizer.min_length, 1024)  # restored
-        self.assertEqual(clip.cond_stage_model.options_default, ("last", None, True))  # restored
-
-    def test_multi_layer_keys_concatenate(self):
-        clip = self.keyed("two.safetensors")
-        self.assertEqual(clip.encode_from_tokens_scheduled(clip.tokenize("x"))[0][0].shape[-1], 12)
-
-    def test_survives_clone(self):
-        clip = self.keyed().clone()
-        clip.clip_layer(-2)
-        self.assertEqual(clip.encode_from_tokens_scheduled(clip.tokenize("x"))[0][0].shape[-1], 12)
-        self.assertFalse(hasattr(FakeCLIP(), "_h3_key"))
-
-    def test_mismatched_key_is_explained(self):
-        with self.assertRaisesRegex(ValueError, "expects 8"):
-            self.m.load_key("one.safetensors").project(torch.randn(1, 3, 5))
+        self.assertEqual(clip.tokenizer.min_length, 1024)
 
 
 if __name__ == "__main__":

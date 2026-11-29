@@ -62,9 +62,11 @@ run as part of this implementation.
 - Optional model LoRA: `SimpleH3OptionalLoraLoader`.
 - Smaller text encoder: `SimpleH3TextEncoderKey` turns a Load CLIP (Qwen 3.5,
   Qwen 3.8, Gemma 4...) into a text encoder H3 understands, using a Plato's Key
-  file from `ComfyUI/models/clip_projections/` (keys published by
-  ComfyUI-H3-Text-Encoders work unchanged). The key survives LoRA loaders and
-  CLIP Set Last Layer. Reference pictures do not enter the smaller encoder.
+  file from `ComfyUI/models/clip_projections/`. It runs the Plato's Key runtime
+  of ComfyUI-H3-Text-Encoders (vendored in `third_party/platos_key`): pk_lora
+  keys, reference pictures through the encoder's vision tower when the key
+  supports it, token alignment and the first-word fix. Unlike the original
+  node, the key survives LoRA loaders and CLIP Set Last Layer.
 - Optional upscale: `SimpleH3LatentUpscaleResolution`, `SimpleH3LatentUpscaleRefine`.
 - Ultimate upscale: `SimpleH3UltimateUpscale`, `SimpleH3UltimateUpscaleAdvanced`, `SimpleH3LatentUpscaleParams`,
   `SimpleH3LatentUpscaleWithModelParams`, `SimpleH3TemporalSplitParams`,

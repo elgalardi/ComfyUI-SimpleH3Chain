@@ -17,4 +17,4 @@ Context Loop installation.
 
 ## Text encoder key (Plato's Key)
 
-`text_encoder_key.py` adapts the Plato's Key CLIP patch from ComfyUI-H3-Text-Encoders by alisson-anjos (https://github.com/alisson-anjos/ComfyUI-H3-Text-Encoders, GNU GPL version 3; full text in LICENSE). The key file format, projection and encoder-parity rules follow that node so its published keys work unchanged. Local changes: the patch survives `clone()` (LoRA loaders and CLIP Set Last Layer), fewer controls, clearer errors. Key files are separate and are not included.
+`third_party/platos_key/` contains the Plato's Key runtime from ComfyUI-H3-Text-Encoders by alisson-anjos (https://github.com/alisson-anjos/ComfyUI-H3-Text-Encoders, GNU GPL version 3; full text in LICENSE), commit dd1d07a, including its 20 KB token-0 sink vector. `nodes.py` is unchanged except that the calibration-node import and node registrations are removed; see `third_party/platos_key/VENDORED.md`. `text_encoder_key.py` calls that runtime and adds a CLIP class whose `clone()` re-applies the patch. Calibrated key files are separate and are not included.
