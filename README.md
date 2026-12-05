@@ -43,12 +43,23 @@ Compare short runs with the same positive seed; return to `masked_av` if joins
 or intentional appearance/location changes worsen. No paid model test has been
 run as part of this implementation.
 
-## Included nodes (27)
+## Included nodes (28)
 
 - Scene chain: `SimpleH3ChainPlan`, `SimpleH3ChainLoopStart`,
   `SimpleH3ChainCurrent`, `SimpleH3ChainContext`, `SimpleH3LoopTrim`,
   `SimpleH3ChainSegmentSave`, `SimpleH3ChainLoopEnd`, `SimpleH3ChainAssemble`.
 - Prompt plan: `SimpleH3CompactContinuousPlanJSON`.
+- Clip bin: `SimpleH3ClipBin` (Simple H3 Clip Bin (Preview & Pick)). Connect
+  `video_path` of Simple H3 Assemble Final Video; each run's finished clip is
+  copied into `output/<bin_name>/clips` (the chain replaces its own clip on the
+  next run), and the node shows every saved clip with a player. Pick the good
+  ones in the order they should play and press Assemble: they are joined into
+  one final MP4 in the bin folder (stream copy when the clips match, otherwise a
+  single H.264 re-encode with silence where a clip has no sound), and after a
+  confirmation every clip in the bin is deleted. Suggested Assemble Final Video
+  settings: `save_output` off and `preserve_recovery` on, so the scene and final
+  players keep their files, each run replaces the previous run's files, and no
+  per-run finals pile up. Needs ffmpeg on the PATH or the imageio-ffmpeg package.
 - Base context decode: `SimpleH3BaseContextDecode` decodes the aligned tail only
   when Plan's `base_preview=false`; it displays no video and avoids a full base decode.
 - Existing-video continuation: `SimpleH3ExistingVideoContext` prepares a base-size
