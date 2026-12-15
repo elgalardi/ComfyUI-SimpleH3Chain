@@ -43,23 +43,62 @@ Compare short runs with the same positive seed; return to `masked_av` if joins
 or intentional appearance/location changes worsen. No paid model test has been
 run as part of this implementation.
 
-## Included nodes (28)
+## Included nodes (30)
 
 - Scene chain: `SimpleH3ChainPlan`, `SimpleH3ChainLoopStart`,
   `SimpleH3ChainCurrent`, `SimpleH3ChainContext`, `SimpleH3LoopTrim`,
   `SimpleH3ChainSegmentSave`, `SimpleH3ChainLoopEnd`, `SimpleH3ChainAssemble`.
 - Prompt plan: `SimpleH3CompactContinuousPlanJSON`.
+- One-node finish: `SimpleH3ChainSaveFinish` (Simple H3 Finish Clip (to Clip
+  Bin)). Replaces Segment Save + Chain End + Assemble Final Video: it saves each
+  scene, continues the loop (it is the loop's end, so connect `flow` straight
+  from Loop Start) and, after the last scene, joins them into the run's clip, a
+  temporary file. It has no preview and keeps nothing in output: connect
+  `video_path` to the Clip Bin, which keeps, shows and joins the clips. Next to
+  the clip it saves the last scene's sampled AV latent and context frames
+  (`.h3ctx.safetensors`), which travel with the clip into the Clip Bin.
+- Continue from the last clip: `SimpleH3PreviousClip` (Simple H3 Previous Clip
+  (Continue)). With `continue_previous` on (connect the `continue` output of
+  Director Chat), the newest clip of the Clip Bin becomes the run's
+  continuation context, prepared like Existing Video — Continuation Context
+  without prepending it: the new clip starts where the previous one ended and
+  holds only the new part. When the clip has the latent Finish Clip
+  saved, the first scene continues the same take with masked AV, exactly as
+  scenes continue inside one run (no texture or quality jump at the join);
+  clips without it (made elsewhere or before this version) are continued from
+  their video through the VAE guide, as before. Off, or an empty bin: the run
+  starts fresh. Connect `external_context` to Simple H3 Start / Resume. Leave
+  its `bin_name` empty: it uses the Clip Bin of the same workflow.
+- One place for your files: the Clip Bin's `bin_name`. Leave the Plan's
+  `output_name` empty too: its working files (checkpoints, temporary
+  previews) go to `<bin_name>/_work`, emptied the first time a new ComfyUI
+  session uses it.
 - Clip bin: `SimpleH3ClipBin` (Simple H3 Clip Bin (Preview & Pick)). Connect
   `video_path` of Simple H3 Assemble Final Video; each run's finished clip is
   copied into `output/<bin_name>/clips` (the chain replaces its own clip on the
   next run), and the node shows every saved clip with a player. Pick the good
   ones in the order they should play and press Assemble: they are joined into
-  one final MP4 in the bin folder (stream copy when the clips match, otherwise a
-  single H.264 re-encode with silence where a clip has no sound), and after a
-  confirmation every clip in the bin is deleted. Suggested Assemble Final Video
+  one final MP4 in the bin folder (the video stream copied when the clips match,
+  otherwise a single H.264 re-encode; the sound is rebuilt clip by clip to each
+  clip's exact video length, with silence where a clip has none, so it never
+  drifts however many clips are joined), and after a
+  confirmation every clip in the bin is deleted. The final has its own Pick
+  button: pick it first, then the clips made after it, and Assemble saves a new,
+  longer final (the earlier one stays saved). Every final carries the ComfyUI
+  workflow of its newest clip (saved with each clip when it enters the bin),
+  so dropping the final on ComfyUI loads the settings it was made with. With
+  Director Chat (ComfyUI-Director-Chat) in the workflow, each clip keeps the prompt
+  that made it (shown on its card) and every final saves the prompts of its
+  clips, in order, in `<final>.prompts.txt` next to the video. Clips the
+  chat's Auto Review turns down go to the bin's `rejected` folder with a note
+  of the problem (emptied with the session). Suggested Assemble Final Video
   settings: `save_output` off and `preserve_recovery` on, so the scene and final
   players keep their files, each run replaces the previous run's files, and no
   per-run finals pile up. Needs ffmpeg on the PATH or the imageio-ffmpeg package.
+  Each ComfyUI session starts with an empty bin: the first time the bin is used
+  after a start, the clips left from the earlier session (and the chat's
+  `rejected` clips) are deleted and takes are numbered from `take_0001` again.
+  Saved finals are kept.
 - Base context decode: `SimpleH3BaseContextDecode` decodes the aligned tail only
   when Plan's `base_preview=false`; it displays no video and avoids a full base decode.
 - Existing-video continuation: `SimpleH3ExistingVideoContext` prepares a base-size

@@ -27,6 +27,7 @@ the minimax_h3_latent_upscaler_3d checkpoints directly.
 """
 
 import glob
+import logging
 import math
 import os
 import re
@@ -1952,9 +1953,17 @@ class SimpleH3UltimateUpscale(io.ComfyNode):
 
             chunk_mask = None
             locked = max(0, min(k1, protected_tokens) - k0)
-            if locked:
-                if tuple(previous_video.shape[-2:]) != tuple(chunk_v.shape[-2:]):
+            if locked and tuple(previous_video.shape[-2:]) != tuple(chunk_v.shape[-2:]):
+                if int(state["index"]) == 1 and state.get("external_context"):
+                    # a Clip Bin clip made at another size (another workflow or picture shape): Simple H3 Context
+                    # already continues it from its video; here the new scene is refined without its exact frames
+                    logging.warning("Simple H3: the previous clip was made at another delivery size (%s, now %s); "
+                                    "continuing from its video without copying its refined frames.",
+                                    tuple(previous_video.shape[-2:]), tuple(chunk_v.shape[-2:]))
+                    previous_video, protected_tokens, locked = None, 0, 0
+                else:
                     raise ValueError("The saved refined context uses a different delivery resolution. Start a new project.")
+            if locked:
                 chunk_v = chunk_v.clone()
                 chunk_v[:, :, :locked] = previous_video[:, :, -protected_tokens:][:, :, k0:k0 + locked].to(chunk_v)
                 chunk_mask = torch.ones((1, 1, chunk_v.shape[2], *chunk_v.shape[-2:]),

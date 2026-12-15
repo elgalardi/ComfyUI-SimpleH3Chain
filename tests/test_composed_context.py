@@ -172,7 +172,8 @@ class ComposedContextTests(unittest.TestCase):
         scope = dict(_chain=SimpleNamespace(MiniMaxH3ChainContext=type('Parent', (), {'OUTPUT_TOOLTIPS': ()}),
                      STATE_TYPE='STATE', _prepare_native_guide_conditioning=lambda value: value),
             SimpleH3ChainPlan=plan_class, json=json, _SplitTrim=lambda head, tail: head + tail,
-            compose_previous_av_context=compose, apply_masked_av_continuation=apply)
+            compose_previous_av_context=compose, apply_masked_av_continuation=apply,
+            _latent_fits=lambda previous, latent: True)
         cls = load_class('SimpleH3ChainContext', scope)
         plan = {'shots': [dict(raw_frames=243, delivered_frames=243),
                          dict(raw_frames=243, delivered_frames=204)],
@@ -198,6 +199,12 @@ class ComposedContextTests(unittest.TestCase):
         plan['shots'].append(dict(raw_frames=243, delivered_frames=204))
         cls().apply(state=state, **args)
         self.assertEqual(compose_calls[-1], ('previous', 39, 'first-scene-window'))
+        # a Clip Bin clip with its saved latent: its first scene continues the same take (masked AV)
+        external = dict(index=1, plan=plan, previous_frames='video-tail', previous_latent='clip-latent',
+                        external_context=True)
+        result = cls().apply(state=external, **args)
+        self.assertEqual(apply_calls[-1], 'clip-latent')
+        self.assertTrue(result[2])
 
 
 if __name__ == '__main__':

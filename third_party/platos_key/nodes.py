@@ -1,5 +1,3 @@
-# Vendored from alisson-anjos/ComfyUI-H3-Text-Encoders (GPL v3), commit dd1d07a, unchanged except that the
-# calibration node import and the node registrations at the end are removed (SimpleH3Chain registers its own).
 """ComfyUI custom nodes for Plato's Key hidden-state transfer."""
 
 from __future__ import annotations
@@ -11,7 +9,15 @@ from typing import Any, Dict, List, Optional, Tuple
 import torch
 import torch.nn.functional as F
 
-from .platos_key_core import PlatosKey, apply_platos_key, load_platos_key
+from .platos_key_core import (
+    PlatosKey,
+    apply_platos_key,
+    apply_spanflow_connector,
+    char_overlap_with_span_pos,
+    load_platos_key,
+    load_spanflow_state,
+    subtoken_bytes_from_offsets,
+)
 
 try:
     import folder_paths  # type: ignore
@@ -20,6 +26,7 @@ except ImportError:
 
 LOCAL_KEYS_DIR = Path(__file__).resolve().parent / "keys"
 _KEY_CACHE: Dict[Tuple[str, float], PlatosKey] = {}
+_SPANFLOW_CACHE: Dict[Tuple[str, float], Optional[Dict[str, torch.Tensor]]] = {}
 _LORA_CACHE: Dict[Tuple[str, float], Tuple[Dict[str, Tuple[torch.Tensor, torch.Tensor]], float]] = {}
 _VIS_LORA_CACHE: Dict[Tuple[str, float], Tuple[Dict[str, Tuple[torch.Tensor, torch.Tensor]], float]] = {}
 _VISION_CACHE: Dict[Tuple[str, float], Optional[Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]] = {}
@@ -216,7 +223,7 @@ def _apply_te_lora_hooks(root_module: Any, lora_pairs: Dict[str, Tuple[torch.Ten
 
     @contextmanager
     def _ctx():
-        if not lora_pairs or root_module is None or not hasattr(root_module, "named_modules"):
+        if scale == 0.0 or not lora_pairs or root_module is None or not hasattr(root_module, "named_modules"):
             yield
             return
         skip_parts = ("vision_model", "audio_model", "visual", "vision_tower", "audio_tower")
@@ -299,7 +306,7 @@ def _apply_vis_lora_hooks(root_module: Any, vis_lora_pairs: Dict[str, Tuple[torc
 
     @contextmanager
     def _ctx():
-        if not vis_lora_pairs or root_module is None or not hasattr(root_module, "named_modules"):
+        if scale == 0.0 or not vis_lora_pairs or root_module is None or not hasattr(root_module, "named_modules"):
             yield
             return
         vis_parts = ("visual", "vision_model", "vision_tower", "multi_modal_projector")
@@ -378,32 +385,55 @@ def _forced_qwen_encode(text: str, donor_tok: Any) -> Optional[Tuple[List[int], 
     d_seq: List[int] = []
     q_last: List[int] = []
     fallback_space = _enc_piece(" ") or [0]
+    pending_ids: List[int] = []
     for tid in q_ids:
-        piece = qtok.decode([tid])
+        pending_ids.append(tid)
+        piece = qtok.decode(pending_ids)
+        if "\ufffd" in piece and len(pending_ids) < 4:
+            continue
         d_sub = _enc_piece(piece) or fallback_space
         d_seq.extend(d_sub)
-        q_last.append(len(d_seq) - 1)
+        last_idx = len(d_seq) - 1
+        q_last.extend([last_idx] * len(pending_ids))
+        pending_ids = []
+    if pending_ids:
+        piece = qtok.decode(pending_ids)
+        d_sub = _enc_piece(piece) or fallback_space
+        d_seq.extend(d_sub)
+        last_idx = len(d_seq) - 1
+        q_last.extend([last_idx] * len(pending_ids))
     return d_seq, q_last
 
 
 def _get_qwen_target_tokenizer():
-    """Lazily load Qwen3-VL / Qwen2.5 fast tokenizer (0 VRAM, <1ms CPU) for Char-Overlap A@H alignment."""
+    """Lazily load Qwen3-VL / Qwen2.5 fast tokenizer (0 VRAM, <1ms CPU, 100% offline) for Char-Overlap A@H alignment."""
     if _QWEN_TARGET_TOK[0] is not None:
         return _QWEN_TARGET_TOK[0]
     from transformers import AutoTokenizer
 
-    # Priority 1: ComfyUI's built-in offline qwen25_tokenizer (identical BPE vocab/merges to Qwen3-VL-32B)
+    # Priority 1: ComfyUI's built-in offline qwen25_tokenizer (identical 151k BPE vocab/merges to Qwen3-VL-32B)
     try:
         import comfy.text_encoders as _cte  # type: ignore
-        q_dir = Path(_cte.__file__).resolve().parent / "qwen25_tokenizer"
+        cte_dir = Path(_cte.__file__).resolve().parent if getattr(_cte, "__file__", None) else Path(list(_cte.__path__)[0]).resolve()
+        q_dir = cte_dir / "qwen25_tokenizer"
         if q_dir.is_dir() and (q_dir / "vocab.json").is_file():
-            _QWEN_TARGET_TOK[0] = AutoTokenizer.from_pretrained(str(q_dir), use_fast=True)
-            return _QWEN_TARGET_TOK[0]
+            try:
+                _QWEN_TARGET_TOK[0] = AutoTokenizer.from_pretrained(str(q_dir), use_fast=True, local_files_only=True)
+                return _QWEN_TARGET_TOK[0]
+            except Exception:
+                from transformers import Qwen2TokenizerFast
+                _QWEN_TARGET_TOK[0] = Qwen2TokenizerFast(
+                    vocab_file=str(q_dir / "vocab.json"),
+                    merges_file=str(q_dir / "merges.txt"),
+                )
+                return _QWEN_TARGET_TOK[0]
     except Exception:
         pass
 
-    # Priority 2: HuggingFace lightweight tokenizer.json (~11 MB, cached locally)
-    _QWEN_TARGET_TOK[0] = AutoTokenizer.from_pretrained("Qwen/Qwen3-VL-32B-Instruct", use_fast=True)
+    # Priority 2: Local HuggingFace cache only (never hit the network automatically in offline/airgapped setups)
+    _QWEN_TARGET_TOK[0] = AutoTokenizer.from_pretrained(
+        "Qwen/Qwen3-VL-32B-Instruct", use_fast=True, local_files_only=True
+    )
     return _QWEN_TARGET_TOK[0]
 
 
@@ -503,14 +533,24 @@ def _resample_char_overlap_cond(
     return out
 
 
+if folder_paths is not None:
+    # Registered so `clip_projections:` entries in extra_model_paths.yaml are honored.
+    folder_paths.add_model_folder_path("clip_projections", os.path.join(folder_paths.models_dir, "clip_projections"), is_default=True)
+
+
 def _get_search_dirs() -> List[Path]:
     dirs: List[Path] = []
     if folder_paths is not None:
-        try:
-            dirs.append(Path(folder_paths.models_dir) / "clip_projections")
-            dirs.append(Path(folder_paths.models_dir) / "platos_key")
-        except Exception:
-            pass
+        cands = [Path(p) for p in folder_paths.get_folder_paths("clip_projections")]
+        # Shared model folders (ComfyUI Desktop, extra_model_paths base_path on another drive):
+        # also look for a clip_projections/ next to them.
+        for cat in ("text_encoders", "diffusion_models", "checkpoints", "loras"):
+            if cat in folder_paths.folder_names_and_paths:
+                cands += [Path(p).parent / "clip_projections" for p in folder_paths.get_folder_paths(cat)]
+        cands.append(Path(folder_paths.models_dir) / "platos_key")
+        for d in cands:
+            if d not in dirs:
+                dirs.append(d)
     dirs.append(LOCAL_KEYS_DIR)
     return dirs
 
@@ -570,16 +610,32 @@ def get_cached_key(path: Path) -> PlatosKey:
     return _KEY_CACHE[cache_key]
 
 
+def get_cached_spanflow(path: Path) -> Optional[Dict[str, torch.Tensor]]:
+    """Load and cache optional Span-Flow v2 weights by (resolved_path, mtime)."""
+    resolved = str(path.resolve())
+    mtime = os.path.getmtime(resolved)
+    cache_key = (resolved, mtime)
+    if cache_key not in _SPANFLOW_CACHE:
+        for k in [k for k in _SPANFLOW_CACHE if k[0] == resolved]:
+            del _SPANFLOW_CACHE[k]
+        _SPANFLOW_CACHE[cache_key] = load_spanflow_state(resolved)
+    return _SPANFLOW_CACHE[cache_key]
+
+
 def _transform_conditioning(
     conditioning: List[List[Any]],
     key: PlatosKey,
     strength: float = 1.0,
     apply_to_pooled: bool = False,
+    spanflow_state: Optional[Dict[str, torch.Tensor]] = None,
 ) -> List[List[Any]]:
-    """Apply Plato's Key to every [tensor, dict] entry in a ComfyUI CONDITIONING list."""
+    """Apply Plato's Key (v1 linear or v2 Span-Flow Transformer) to every [tensor, dict] entry in a ComfyUI CONDITIONING list."""
     out_conditioning: List[List[Any]] = []
     for cond_tensor, cond_dict in conditioning:
-        mapped_tensor = apply_platos_key(cond_tensor, key, strength=strength)
+        if spanflow_state is not None:
+            mapped_tensor = apply_spanflow_connector(cond_tensor, spanflow_state, pos=None, strength=strength)
+        else:
+            mapped_tensor = apply_platos_key(cond_tensor, key, strength=strength)
         new_dict = dict(cond_dict) if isinstance(cond_dict, dict) else {}
 
         if apply_to_pooled and "pooled_output" in new_dict:
@@ -637,11 +693,13 @@ class PlatosKeyApply:
     ) -> Tuple[List[List[Any]]]:
         key_path = resolve_key_path(key_file, key_path_override)
         key = get_cached_key(key_path)
+        sf_state = get_cached_spanflow(key_path)
         mapped = _transform_conditioning(
             conditioning=conditioning,
             key=key,
             strength=float(strength),
             apply_to_pooled=bool(apply_to_pooled),
+            spanflow_state=sf_state,
         )
         return (mapped,)
 
@@ -695,13 +753,28 @@ class PlatosKeyCLIPTextEncode:
 
         key_path = resolve_key_path(key_file, key_path_override)
         key = get_cached_key(key_path)
+        sf_state = get_cached_spanflow(key_path)
         mapped = _transform_conditioning(
             conditioning=conditioning,
             key=key,
             strength=float(strength),
             apply_to_pooled=bool(apply_to_pooled),
+            spanflow_state=sf_state,
         )
         return (mapped,)
+
+
+def _adapter_strength_inputs() -> Dict[str, Any]:
+    return {
+        f"{name}_lora_strength": ("FLOAT", {
+            "default": 1.0,
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.05,
+            "tooltip": f"Only affects Plato’s Keys that bundle a {label} LoRA. 0 disables that adapter. 1 uses its calibrated scale.",
+        })
+        for name, label in (("text", "text encoder"), ("vision", "vision tower"))
+    }
 
 
 class PlatosKeyPatchCLIP:
@@ -741,6 +814,7 @@ class PlatosKeyPatchCLIP:
                         "tooltip": "Restore Qwen3-VL-32B's universal 20 KB Token-0 Attention Sink vector (ON by default). Eliminates clipped/unfinished first-word speech at the start of generated videos across all H3 keys.",
                     },
                 ),
+                **_adapter_strength_inputs(),
             },
         }
 
@@ -757,6 +831,8 @@ class PlatosKeyPatchCLIP:
         key_path_override: str = "",
         apply_to_pooled: bool = False,
         inject_token0_sink: bool = True,
+        text_lora_strength: float = 1.0,
+        vision_lora_strength: float = 1.0,
     ) -> Tuple[Any]:
         key_path = resolve_key_path(key_file, key_path_override)
         key = get_cached_key(key_path)
@@ -764,6 +840,8 @@ class PlatosKeyPatchCLIP:
         vis_lora_pairs, vis_lora_scale = _load_vis_lora_pairs(key_path)
         vision_proj = _load_vision_proj(key_path)
         vision_start_sink = _load_vision_start_sink(key_path)
+        te_lora_scale *= float(text_lora_strength)
+        vis_lora_scale *= float(vision_lora_strength)
         s_val = float(strength)
         p_val = bool(apply_to_pooled)
         sink_val = bool(inject_token0_sink)
@@ -1241,7 +1319,9 @@ class PlatosKeyPatchCLIP:
                     return orig_enc(*args, **kwargs)
                 in_proj[0] = True
                 try:
-                    with _override_extraction():
+                    csm = getattr(patched, "cond_stage_model", None)
+                    vl_pairs = vis_lora_pairs if last_vision_active[0] else {}
+                    with _override_extraction(), _apply_te_lora_hooks(csm, te_lora_pairs, te_lora_scale), _apply_vis_lora_hooks(csm, vl_pairs, vis_lora_scale):
                         out = orig_enc(*args, **kwargs)
                     if isinstance(out, dict) and "cond" in out:
                         out = dict(out)
@@ -1262,6 +1342,36 @@ class PlatosKeyPatchCLIP:
             patched.encode_from_tokens = _wrapped_enc
 
         return (patched,)
+
+
+class _Qwen4ImageProcessor:
+    """Prepare Qwen4 image placeholders from the built-in processor and the compatible tokenizer."""
+
+    def __init__(self, tokenizer, image_processor, image_token_id: int, spatial_merge_size: int):
+        self.tokenizer = tokenizer
+        self.image_processor = image_processor
+        self.image_token_id = image_token_id
+        self.merge = spatial_merge_size
+
+    def __call__(self, text, images, return_tensors="pt"):
+        encoded = self.image_processor(images=images, return_tensors=return_tensors)
+        grid = encoded["image_grid_thw"]
+        counts = (grid.prod(dim=-1) // self.merge**2).tolist()
+        token_ids = self.tokenizer(text, add_special_tokens=False)["input_ids"]
+        if token_ids.count(self.image_token_id) != len(counts):
+            raise RuntimeError("Qwen4 image placeholders do not match the reference images.")
+        lengths = iter(counts)
+        expanded = []
+        for token in token_ids:
+            expanded.extend([token] * next(lengths) if token == self.image_token_id else [token])
+        ids = torch.tensor([expanded], dtype=torch.long)
+        return {
+            "input_ids": ids,
+            "attention_mask": torch.ones_like(ids),
+            "pixel_values": encoded["pixel_values"],
+            "image_grid_thw": grid,
+            "mm_token_type_ids": (ids == self.image_token_id).long(),
+        }
 
 
 class _HFPlatosKeyCLIP:
@@ -1286,8 +1396,18 @@ class _HFPlatosKeyCLIP:
         vision_proj: Optional[Tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = None,
         vis_lora_pairs: Optional[Dict[str, Tuple[torch.Tensor, torch.Tensor]]] = None,
         vis_lora_scale: float = 1.0,
+        quantized_file: Optional[str] = None,
+        encoder_device: str = "auto",
+        packed_experts: bool = False,
+        unload_after_encode: bool = False,
+        spanflow_state: Optional[Dict[str, torch.Tensor]] = None,
     ):
         self.model_id = model_id
+        self.quantized_file = quantized_file
+        self.encoder_device = encoder_device
+        self.packed_experts = packed_experts
+        self.unload_after_encode = bool(unload_after_encode)
+        self.spanflow_state = spanflow_state
         self.key = key
         self.strength = float(strength)
         self.dtype_str = dtype_str
@@ -1303,6 +1423,7 @@ class _HFPlatosKeyCLIP:
         self._proc = None
         self._model = None
         self._backbone = None
+        self._is_qwen4_native = False
         self._return_all_layers = False
 
     @property
@@ -1324,24 +1445,61 @@ class _HFPlatosKeyCLIP:
             vision_proj=self.vision_proj,
             vis_lora_pairs=self.vis_lora_pairs,
             vis_lora_scale=self.vis_lora_scale,
+            quantized_file=self.quantized_file,
+            encoder_device=self.encoder_device,
+            packed_experts=self.packed_experts,
+            unload_after_encode=self.unload_after_encode,
+            spanflow_state=self.spanflow_state,
         )
         c._tok = self._tok
         c._proc = self._proc
         c._model = self._model
         c._backbone = self._backbone
+        c._is_qwen4_native = self._is_qwen4_native
         return c
 
     def _ensure_loaded(self):
         if self._backbone is not None:
             return
-        from transformers import AutoModel, AutoModelForCausalLM, AutoTokenizer
         dtype_map = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
         tdtype = dtype_map.get(self.dtype_str, torch.bfloat16)
-        self._tok = AutoTokenizer.from_pretrained(self.model_id, use_fast=True, trust_remote_code=self.trust_remote_code)
+
+        # Native ComfyUI-ops Qwen4 path (no transformers model classes, lazy n-gram table, packed W4A8 ops)
+        if self.quantized_file:
+            from . import qwen4_native
+
+            qpath = Path(self.quantized_file)
+            if qwen4_native.is_qwen4_safetensors(qpath):
+                cfg_dir = Path(self.model_id) if self.model_id and Path(self.model_id).is_dir() else None
+                self._tok = qwen4_native.load_qwen4_tokenizer(str(cfg_dir) if cfg_dir else None, qpath)
+                if self._tok.pad_token_id is None:
+                    self._tok.pad_token = self._tok.eos_token or self._tok.unk_token
+                m = qwen4_native.load_qwen4_native(
+                    qpath,
+                    dtype=tdtype,
+                    load_vision=(self.vision_proj is not None),
+                    config_dir=cfg_dir,
+                )
+                self._model = m
+                self._backbone = m.model
+                self._is_qwen4_native = True
+                return
+
+        from transformers import AutoModel, AutoModelForCausalLM, AutoTokenizer
+        remote = self.trust_remote_code and not self.quantized_file  # a quantized file's folder never carries code
+        try:
+            self._tok = AutoTokenizer.from_pretrained(self.model_id, use_fast=True, trust_remote_code=remote)
+        except Exception:
+            # repositories whose main tokenizer needs their own code ship a standard one in tokenizer-compat (Qwen4)
+            if not (Path(self.model_id) / "tokenizer-compat").is_dir():
+                raise
+            self._tok = AutoTokenizer.from_pretrained(self.model_id, subfolder="tokenizer-compat", use_fast=True)
         if self._tok.pad_token_id is None:
             self._tok.pad_token = self._tok.eos_token or self._tok.unk_token
         m = None
-        if self.vision_proj is not None:
+        if self.quantized_file:
+            m = self._load_quantized(tdtype)
+        if m is None and self.vision_proj is not None:
             try:
                 from transformers import AutoProcessor
                 self._proc = AutoProcessor.from_pretrained(self.model_id, trust_remote_code=self.trust_remote_code)
@@ -1359,6 +1517,12 @@ class _HFPlatosKeyCLIP:
                 m = AutoModel.from_pretrained(self.model_id, dtype=tdtype, trust_remote_code=self.trust_remote_code, low_cpu_mem_usage=True)
             except Exception:
                 m = AutoModelForCausalLM.from_pretrained(self.model_id, dtype=tdtype, trust_remote_code=self.trust_remote_code, low_cpu_mem_usage=True)
+        if self.vision_proj is not None and getattr(m.config, "model_type", None) == "qwen4_moe":
+            from transformers import AutoImageProcessor
+
+            image_processor = AutoImageProcessor.from_pretrained(self.model_id, trust_remote_code=False)
+            self._proc = _Qwen4ImageProcessor(self._tok, image_processor, m.config.image_token_id,
+                                              m.config.vision_config.spatial_merge_size)
         m.eval()
         m.requires_grad_(False)
         strip_attrs = ("audio_tower", "lm_head") if self.vision_proj is not None else ("visual", "vision_tower", "audio_tower", "multi_modal_projector", "lm_head")
@@ -1378,6 +1542,272 @@ class _HFPlatosKeyCLIP:
         self._model = m
         self._backbone = bb
 
+    def _load_quantized(self, tdtype):
+        """A single quantized .safetensors (ComfyUI layout): float tensors load as usual, the packed matrices stay
+        packed and are expanded layer by layer while encoding (see quantized_loader)."""
+        from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, AutoModelForImageTextToText
+        from . import quantized_loader
+
+        try:
+            config = AutoConfig.from_pretrained(self.model_id, trust_remote_code=False)
+        except (KeyError, ValueError) as exc:
+            raise RuntimeError(
+                f"[Plato's Key] The installed transformers does not know this model ({exc}). Models newer than its last "
+                "release (Qwen4) need it from source: pip install -U git+https://github.com/huggingface/transformers "
+                "(plus flash-linear-attention for fast linear attention).") from exc
+        factories = ([AutoModelForImageTextToText] if getattr(config, "vision_config", None) is not None else []) \
+            + [AutoModelForCausalLM, AutoModel]
+        last = None
+        for factory in factories:
+            try:
+                return quantized_loader.from_pretrained(factory, Path(self.model_id), Path(self.quantized_file), tdtype,
+                                                        packed_experts=self.packed_experts)
+            except ValueError as exc:  # this class does not take the configuration: try the next one
+                last = exc
+        raise RuntimeError(f"[Plato's Key] transformers has no model class for {self.quantized_file}: {last}")
+
+    def _encode_qwen4_vision(self, inputs, device):
+        import json
+
+        model = self._model.model
+        tower = model.visual
+        image_mask = inputs["input_ids"][0] == self._proc.image_token_id
+        captured = []
+
+        def capture(_module, _args, output):
+            features = getattr(output, "pooler_output", None)
+            if not isinstance(features, torch.Tensor):
+                raise RuntimeError("The Qwen4 vision tower did not return projected image tokens.")
+            captured.append(features.detach())
+
+        hook = tower.register_forward_hook(capture)
+        try:
+            with torch.no_grad(), _apply_te_lora_hooks(self._backbone, self.te_lora_pairs, self.te_lora_scale), \
+                    _apply_vis_lora_hooks(self._model, self.vis_lora_pairs, self.vis_lora_scale):
+                out = model(**{name: value.to(device) for name, value in inputs.items()},
+                            use_cache=False, output_hidden_states=True, return_dict=True)
+        finally:
+            hook.remove()
+        hidden = _merge_streams(out.hidden_states)
+        layers = json.loads(self.key.metadata["donor_layers"])
+        text = torch.cat([hidden[i].float() for i in layers], dim=-1).cpu()
+        result = apply_platos_key(text, self.key, strength=self.strength)
+        rotation, donor_mean, target_mean = self.vision_proj
+        if len(captured) != 1 or captured[0].shape != (int(image_mask.sum()), rotation.shape[0]):
+            raise RuntimeError("Qwen4 vision tokens do not match the reference placeholders or the Plato's Key.")
+        image_states = captured[0].float().cpu()
+        result[:, image_mask] = (((image_states - donor_mean.float()) @ rotation.float()) *
+                                 self.strength + target_mean.float()).to(result.dtype)
+        tags = (~image_mask).long().unsqueeze(0)
+        conditioning = [[result, {"pooled_output": torch.zeros((1, self.key.d_target), dtype=result.dtype),
+                                  "minimax_token_tags": tags}]]
+        if self.inject_token0_sink:
+            return _inject_h3_token0_sink(conditioning, self.key.d_target, strength=self.strength)
+        return conditioning
+
+    def _use_qwen4_stream(self, device: torch.device) -> bool:
+        if not self._is_qwen4_native or device.type != "cuda":
+            return False
+        if self.encoder_device == "cuda_stream":
+            return True
+        if self.encoder_device == "auto":
+            try:
+                free_bytes, _ = torch.cuda.mem_get_info(device)
+                return free_bytes < (22 << 30)  # < 22 GiB free VRAM -> stream 1 layer (~0.5 GB) at a time
+            except Exception:
+                return False
+        return False
+
+    def _encode_qwen4_native_vision(self, full_text: str, pil_imgs: list, device: torch.device, stream: bool = False, prompt_text: str = ""):
+        import json
+        from contextlib import nullcontext
+        import numpy as _np
+        from comfy.text_encoders import qwen_vl
+        from . import qwen4_native
+
+        img_tensors = [
+            torch.from_numpy(_np.array(im)).float().div_(255.0).unsqueeze(0)
+            for im in pil_imgs
+        ]
+        vis_ctx = qwen4_native._stream_module(self._model.visual, device) if (stream and self._model.visual is not None) else nullcontext()
+        with vis_ctx, torch.no_grad(), _apply_vis_lora_hooks(self._model, self.vis_lora_pairs, self.vis_lora_scale):
+            vis_embeds, grids = self._model.encode_images(img_tensors, device)
+
+        merge = int(self._model.visual.spatial_merge_size)
+        counts = [int(g.prod().item()) // (merge * merge) for g in grids]
+        image_token_id = int(self._model.config.ple_image_token_id)
+        use_forced_seg = (self.key.metadata.get("alignment") == "forced_qwen_seg")
+        forced_prompt_qlast: Optional[List[int]] = None
+        forced_p_tok_start: Optional[int] = None
+        if use_forced_seg and prompt_text and full_text.endswith(prompt_text):
+            prefix_text = full_text[:len(full_text) - len(prompt_text)]
+            forced = _forced_qwen_encode(prompt_text, self._tok)
+            if forced is not None:
+                prefix_ids = self._tok(prefix_text, add_special_tokens=False)["input_ids"]
+                d_prompt_ids, forced_prompt_qlast = forced
+                token_ids = prefix_ids + d_prompt_ids
+                raw_offsets = None
+            else:
+                use_forced_seg = False
+        if not use_forced_seg or forced_prompt_qlast is None:
+            try:
+                enc_full = self._tok(full_text, add_special_tokens=False, return_offsets_mapping=True)
+                token_ids = enc_full["input_ids"]
+                raw_offsets = enc_full.get("offset_mapping")
+            except Exception:
+                token_ids = self._tok(full_text, add_special_tokens=False)["input_ids"]
+                raw_offsets = None
+        if token_ids.count(image_token_id) != len(counts):
+            raise RuntimeError("Qwen4 image placeholders do not match the reference images.")
+
+        expanded: List[int] = []
+        expanded_offsets: List[Optional[Tuple[int, int]]] = []
+        embeds_info = []
+        img_idx = 0
+        prefix_len_raw = (len(token_ids) - len(d_prompt_ids)) if forced_prompt_qlast is not None else -1
+        for tok_pos, tok_id in enumerate(token_ids):
+            if tok_pos == prefix_len_raw:
+                forced_p_tok_start = len(expanded)
+            if tok_id == image_token_id:
+                start_pos = len(expanded)
+                n_tok = counts[img_idx]
+                expanded.extend([tok_id] * n_tok)
+                expanded_offsets.extend([None] * n_tok)
+                embeds_info.append({"type": "image", "index": start_pos, "size": n_tok, "extra": grids[img_idx]})
+                img_idx += 1
+            else:
+                expanded.append(tok_id)
+                off = raw_offsets[tok_pos] if raw_offsets is not None else None
+                expanded_offsets.append((int(off[0]), int(off[1])) if off is not None else None)
+
+        ids = torch.tensor([expanded], dtype=torch.long, device=device)
+        mask = torch.ones_like(ids)
+        image_mask = (ids[0] == image_token_id)
+
+        flat_vis = torch.cat([v.reshape(-1, v.shape[-1]) for v in vis_embeds], dim=0)
+        emb_ctx = qwen4_native._stream_module(self._backbone.embed_tokens, device) if stream else nullcontext()
+        with emb_ctx:
+            h_emb = self._backbone.embed_tokens(ids, out_dtype=self._model.dtype)
+        h_emb = h_emb.clone()
+        h_emb[0, image_mask] = flat_vis.to(device=h_emb.device, dtype=h_emb.dtype)
+
+        pos_ids = qwen_vl.qwen2vl_mrope_position_ids(embeds_info, ids.shape[1], device)
+        layers = json.loads(self.key.metadata["donor_layers"])
+        with torch.no_grad(), _apply_te_lora_hooks(self._backbone, self.te_lora_pairs, self.te_lora_scale):
+            collected = self._backbone(
+                input_ids=ids,
+                attention_mask=mask,
+                embeds=h_emb,
+                position_ids=pos_ids,
+                output_layers=layers,
+                dtype=self._model.dtype,
+                stream_merge="mean",
+                stream_device=device if stream else None,
+            )
+        num_layers = len(self._backbone.layers)
+        norm_layers = [(li if li >= 0 else num_layers + 1 + li) for li in layers]
+        text = torch.cat([collected[i].float() for i in norm_layers], dim=-1).cpu()
+        rotation, donor_mean, target_mean = self.vision_proj
+        if flat_vis.shape != (int(image_mask.sum()), rotation.shape[0]):
+            raise RuntimeError("Qwen4 vision tokens do not match the reference placeholders or the Plato's Key.")
+        image_states = flat_vis.float().cpu()
+        image_mask_cpu = image_mask.cpu()
+        tags = torch.ones(len(expanded), dtype=torch.long)
+        for info in embeds_info:
+            s_i = max(0, int(info["index"]) - 1)
+            e_i = min(len(expanded), int(info["index"]) + int(info["size"]) + 1)
+            tags[s_i:e_i] = 0
+
+        if forced_prompt_qlast is not None and forced_p_tok_start is not None and forced_p_tok_start < text.shape[1]:
+            prefix_res = apply_platos_key(text[:, :forced_p_tok_start], self.key, strength=self.strength)
+            prefix_res[:, image_mask_cpu[:forced_p_tok_start]] = (((image_states - donor_mean.float()) @ rotation.float()) *
+                                                                  self.strength + target_mean.float()).to(prefix_res.dtype)
+            sel = [forced_p_tok_start + idx for idx in forced_prompt_qlast if forced_p_tok_start + idx < text.shape[1]]
+            p_h = text[:, sel]
+            if self.spanflow_state is not None:
+                b_ids = None
+                try:
+                    q_tok = _get_qwen_target_tokenizer()
+                    q_enc = q_tok(prompt_text, return_offsets_mapping=True, add_special_tokens=False)
+                    q_offs = [(int(s), int(e)) for s, e in q_enc["offset_mapping"]][:len(sel)]
+                    if len(q_offs) == len(sel):
+                        b_ids = subtoken_bytes_from_offsets(prompt_text, q_offs)
+                except Exception:
+                    b_ids = None
+                p_res = apply_spanflow_connector(p_h, self.spanflow_state, pos=None, strength=self.strength, byte_ids=b_ids)
+            else:
+                p_res = apply_platos_key(p_h, self.key, strength=self.strength)
+            result = torch.cat([prefix_res, p_res], dim=1)
+            tags = torch.cat([tags[:forced_p_tok_start], torch.ones(p_res.shape[1], dtype=torch.long)], dim=0)
+        elif self.spanflow_state is not None:
+            # Plato's Key v2: Span-Flow Connector (Purified Standardized Ridge + Span-Position Temporal SwiGLU)
+            p_tok_start = None
+            if prompt_text and raw_offsets is not None and full_text.endswith(prompt_text):
+                p_char_start = len(full_text) - len(prompt_text)
+                last_vis_end = max((int(info["index"]) + int(info["size"]) + 1 for info in embeds_info), default=0)
+                for idx_t in range(last_vis_end, len(expanded_offsets)):
+                    off = expanded_offsets[idx_t]
+                    if off is not None and off[1] > p_char_start:
+                        p_tok_start = idx_t
+                        break
+            if p_tok_start is not None and p_tok_start < text.shape[1]:
+                p_donor_offs = [
+                    (max(0, o[0] - p_char_start), max(0, o[1] - p_char_start))
+                    for o in expanded_offsets[p_tok_start:]
+                    if o is not None
+                ]
+                prefix_res = apply_platos_key(text[:, :p_tok_start], self.key, strength=self.strength)
+                prefix_res[:, image_mask_cpu[:p_tok_start]] = (((image_states - donor_mean.float()) @ rotation.float()) *
+                                                               self.strength + target_mean.float()).to(prefix_res.dtype)
+                used_spanflow_prompt = False
+                if len(p_donor_offs) == (text.shape[1] - p_tok_start):
+                    try:
+                        q_tok = _get_qwen_target_tokenizer()
+                        q_enc = q_tok(prompt_text, return_offsets_mapping=True, add_special_tokens=False)
+                        q_offs = [(int(s), int(e)) for s, e in q_enc["offset_mapping"]]
+                        if q_offs:
+                            A, pos_t = char_overlap_with_span_pos(q_offs, p_donor_offs)
+                            b_ids = subtoken_bytes_from_offsets(prompt_text, q_offs)
+                            p_x_res = torch.matmul(A.to(dtype=text.dtype), text[:, p_tok_start:])
+                            p_res = apply_spanflow_connector(p_x_res, self.spanflow_state, pos=pos_t, strength=self.strength, byte_ids=b_ids)
+                            result = torch.cat([prefix_res, p_res], dim=1)
+                            tags = torch.cat([tags[:p_tok_start], torch.ones(p_res.shape[1], dtype=torch.long)], dim=0)
+                            used_spanflow_prompt = True
+                    except Exception as exc:
+                        print(f"[Plato's Key v2] SpanFlow prompt resample skipped: {exc}")
+                if not used_spanflow_prompt:
+                    p_res = apply_spanflow_connector(text[:, p_tok_start:], self.spanflow_state, pos=None, strength=self.strength)
+                    result = torch.cat([prefix_res, p_res], dim=1)
+            else:
+                result = apply_spanflow_connector(text, self.spanflow_state, pos=None, strength=self.strength)
+                result[:, image_mask_cpu] = (((image_states - donor_mean.float()) @ rotation.float()) *
+                                             self.strength + target_mean.float()).to(result.dtype)
+        else:
+            result = apply_platos_key(text, self.key, strength=self.strength)
+            result[:, image_mask_cpu] = (((image_states - donor_mean.float()) @ rotation.float()) *
+                                         self.strength + target_mean.float()).to(result.dtype)
+        tags = tags.unsqueeze(0)
+        conditioning = [[result, {"pooled_output": torch.zeros((1, self.key.d_target), dtype=result.dtype),
+                                  "minimax_token_tags": tags}]]
+        if self.inject_token0_sink:
+            return _inject_h3_token0_sink(conditioning, self.key.d_target, strength=self.strength)
+        return conditioning
+
+    def _run_text_hidden_states(self, ids: torch.Tensor, mask: torch.Tensor, output_layers: Optional[List[int]] = None, stream_device: Optional[torch.device] = None):
+        if self._is_qwen4_native:
+            collected = self._backbone(
+                input_ids=ids,
+                attention_mask=mask,
+                output_layers=output_layers,
+                dtype=self._model.dtype,
+                stream_merge="mean",
+                stream_device=stream_device,
+            )
+            num_layers = len(self._backbone.layers)
+            return tuple(collected.get(i) for i in range(num_layers + 1))
+        out = self._backbone(input_ids=ids, attention_mask=mask, output_hidden_states=True, use_cache=False)
+        return _merge_streams(out.hidden_states)
+
     def tokenize(self, text: str, **kwargs):
         return {
             "hf_text": str(text),
@@ -1393,14 +1823,15 @@ class _HFPlatosKeyCLIP:
         images_in = tokens.get("images") if isinstance(tokens, dict) else None
         pic_lbl = tokens.get("picture_label", "<Picture %d>: ") if isinstance(tokens, dict) else "<Picture %d>: "
         self._ensure_loaded()
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = torch.device("cuda" if self.encoder_device in ("auto", "cuda_stream") and torch.cuda.is_available() else "cpu")
+        use_stream = self._use_qwen4_stream(device)
 
         # VLM Vision path for HuggingFace models (Gemma 4 26B-A4B, Inkling-2-Mini, Qwen 3.5 0.8B)
         has_ref_visuals = bool(
             (isinstance(ref_items_in, list) and any(isinstance(it, dict) and it.get("type") == "image" and it.get("data") is not None for it in ref_items_in))
             or (isinstance(images_in, list) and any(im is not None for im in images_in))
         )
-        if has_ref_visuals and self.vision_proj is not None and self._proc is not None and hasattr(self._backbone, "layers"):
+        if has_ref_visuals and self.vision_proj is not None and (self._is_qwen4_native or self._proc is not None) and hasattr(self._backbone, "layers"):
             from PIL import Image as _PILImage
             import numpy as _np
             v_arch = self.key.metadata.get("vision_arch", "").lower()
@@ -1429,10 +1860,15 @@ class _HFPlatosKeyCLIP:
                         pil_imgs.append(im.convert("RGB"))
                 if pil_imgs:
                     full_text = vis_tpl.format(text)
-                    self._model.to(device)
+                    if not use_stream:
+                        self._model.to(device)
                     try:
+                        if self._is_qwen4_native:
+                            return self._encode_qwen4_native_vision(full_text, pil_imgs, device, stream=use_stream, prompt_text=text)
                         inputs = self._proc(text=full_text, images=pil_imgs, return_tensors="pt")
                         ids_list = inputs["input_ids"][0].tolist()
+                        if isinstance(self._proc, _Qwen4ImageProcessor):
+                            return self._encode_qwen4_vision(inputs, device)
                         layers_meta = self.key.metadata.get("donor_layers")
                         if layers_meta:
                             import json as _json
@@ -1502,11 +1938,11 @@ class _HFPlatosKeyCLIP:
                         out_c = [[txt_mapped, meta]]
                         return _inject_h3_token0_sink(out_c, self.key.d_target, strength=self.strength) if self.inject_token0_sink else out_c
                     finally:
-                        if self.offload_to_cpu and device.type == "cuda":
-                            self._model.to("cpu")
-                            torch.cuda.empty_cache()
+                        self._release_memory(device)
 
-        self._backbone.to(device)
+        if not use_stream:
+            self._backbone.to(device)
+        stream_dev = device if use_stream else None
         try:
             # Raw unpatched mode (`key is None`) — used by `PlatosKeyCalibrateCLIP` to calibrate ANY HF LLM/VLM!
             if self.key is None:
@@ -1514,8 +1950,8 @@ class _HFPlatosKeyCLIP:
                 spec = enc.pop("special_tokens_mask")[0].bool()
                 ids = enc["input_ids"].to(device)
                 mask = enc["attention_mask"].to(device)
-                out = self._backbone(input_ids=ids, attention_mask=mask, output_hidden_states=True, use_cache=False)
-                all_hs = out.hidden_states
+                want = None if self._return_all_layers else [-1]
+                all_hs = self._run_text_hidden_states(ids, mask, output_layers=want, stream_device=stream_dev)
                 valid = mask[0].bool().cpu() & (~spec)
                 if not valid.any():
                     valid = mask[0].bool().cpu()
@@ -1538,19 +1974,32 @@ class _HFPlatosKeyCLIP:
                     offset = 1 if use_bos else 0
                     ids = torch.tensor([full_seq], dtype=torch.long, device=device)
                     mask = torch.ones_like(ids)
-                    with _apply_te_lora_hooks(self._backbone, self.te_lora_pairs, self.te_lora_scale):
-                        out = self._backbone(input_ids=ids, attention_mask=mask, output_hidden_states=True, use_cache=False)
-                    all_hs = out.hidden_states
-                    sel = [idx + offset for idx in q_last]
                     layers_meta = self.key.metadata.get("donor_layers")
                     if layers_meta:
                         import json as _json
                         l_idx = [int(v) for v in _json.loads(layers_meta)]
+                    else:
+                        l_idx = [int(self.key.metadata.get("donor_layer") or self.key.metadata.get("tap_layer") or -1)]
+                    with _apply_te_lora_hooks(self._backbone, self.te_lora_pairs, self.te_lora_scale):
+                        all_hs = self._run_text_hidden_states(ids, mask, output_layers=l_idx, stream_device=stream_dev)
+                    sel = [idx + offset for idx in q_last]
+                    if layers_meta:
                         h = torch.cat([all_hs[idx][0, sel].float().cpu() for idx in l_idx], dim=-1).unsqueeze(0)
                     else:
-                        tap = int(self.key.metadata.get("donor_layer") or self.key.metadata.get("tap_layer") or -1)
-                        h = all_hs[tap][0, sel].float().cpu().unsqueeze(0)
-                    mapped = apply_platos_key(h, self.key, strength=self.strength)
+                        h = all_hs[l_idx[0]][0, sel].float().cpu().unsqueeze(0)
+                    if self.spanflow_state is not None:
+                        b_ids = None
+                        try:
+                            q_tok = _get_qwen_target_tokenizer()
+                            q_enc = q_tok(text, return_offsets_mapping=True, add_special_tokens=False)
+                            q_offs = [(int(s), int(e)) for s, e in q_enc["offset_mapping"]][:len(sel)]
+                            if len(q_offs) == len(sel):
+                                b_ids = subtoken_bytes_from_offsets(text, q_offs)
+                        except Exception:
+                            b_ids = None
+                        mapped = apply_spanflow_connector(h, self.spanflow_state, pos=None, strength=self.strength, byte_ids=b_ids)
+                    else:
+                        mapped = apply_platos_key(h, self.key, strength=self.strength)
                     meta = {
                         "pooled_output": torch.zeros((1, self.key.d_target), dtype=mapped.dtype),
                         "minimax_token_tags": torch.ones((1, mapped.shape[1]), dtype=torch.long),
@@ -1558,7 +2007,7 @@ class _HFPlatosKeyCLIP:
                     out_c = [[mapped, meta]]
                     return _inject_h3_token0_sink(out_c, self.key.d_target, strength=self.strength) if self.inject_token0_sink else out_c
 
-            tok_kw = dict(return_tensors="pt", truncation=True, max_length=512, return_special_tokens_mask=True)
+            tok_kw = dict(return_tensors="pt", truncation=True, max_length=2048, return_special_tokens_mask=True)
             if use_char_ov:
                 tok_kw["return_offsets_mapping"] = True
             enc = self._tok([text], **tok_kw)
@@ -1566,37 +2015,81 @@ class _HFPlatosKeyCLIP:
             raw_offs = enc.pop("offset_mapping")[0].tolist() if "offset_mapping" in enc else None
             ids = enc["input_ids"].to(device)
             mask = enc["attention_mask"].to(device)
-            with _apply_te_lora_hooks(self._backbone, self.te_lora_pairs, self.te_lora_scale):
-                out = self._backbone(input_ids=ids, attention_mask=mask, output_hidden_states=True, use_cache=False)
-            all_hs = out.hidden_states
-            valid = mask[0].bool().cpu() & (~spec)
-            if not valid.any():
-                valid = mask[0].bool().cpu()
-
             layers_meta = self.key.metadata.get("donor_layers")
             if layers_meta:
                 import json as _json
                 l_idx = [int(v) for v in _json.loads(layers_meta)]
+            else:
+                l_idx = [int(self.key.metadata.get("donor_layer") or self.key.metadata.get("tap_layer") or -1)]
+            with _apply_te_lora_hooks(self._backbone, self.te_lora_pairs, self.te_lora_scale):
+                all_hs = self._run_text_hidden_states(ids, mask, output_layers=l_idx, stream_device=stream_dev)
+            valid = mask[0].bool().cpu() & (~spec)
+            if not valid.any():
+                valid = mask[0].bool().cpu()
+
+            if layers_meta:
                 h = torch.cat([all_hs[idx][0].float().cpu()[valid] for idx in l_idx], dim=-1).unsqueeze(0)
             else:
-                tap = int(self.key.metadata.get("donor_layer") or self.key.metadata.get("tap_layer") or -1)
-                h = all_hs[tap][0].float().cpu()[valid].unsqueeze(0)
+                h = all_hs[l_idx[0]][0].float().cpu()[valid].unsqueeze(0)
 
-            mapped = apply_platos_key(h, self.key, strength=self.strength)
-            meta = {
-                "pooled_output": torch.zeros((1, self.key.d_target), dtype=mapped.dtype),
-                "minimax_token_tags": torch.ones((1, mapped.shape[1]), dtype=torch.long),
-            }
-            cond_out = [[mapped, meta]]
-            if use_char_ov and raw_offs is not None:
-                valid_list = valid.tolist()
-                donor_offs = [(int(s), int(e)) for (s, e), keep in zip(raw_offs, valid_list) if keep]
-                cond_out = _resample_char_overlap_cond(cond_out, text, donor_offs)
+            if self.spanflow_state is not None:
+                used_sf_ov = False
+                if raw_offs is not None:
+                    valid_list = valid.tolist()
+                    donor_offs = [(int(s), int(e)) for (s, e), keep in zip(raw_offs, valid_list) if keep]
+                    try:
+                        q_tok = _get_qwen_target_tokenizer()
+                        q_enc = q_tok(text, return_offsets_mapping=True, add_special_tokens=False)
+                        q_offs = [(int(s), int(e)) for s, e in q_enc["offset_mapping"]]
+                        if q_offs and len(donor_offs) == h.shape[1]:
+                            A, pos_t = char_overlap_with_span_pos(q_offs, donor_offs)
+                            b_ids = subtoken_bytes_from_offsets(text, q_offs)
+                            h_res = torch.matmul(A.to(dtype=h.dtype), h)
+                            mapped = apply_spanflow_connector(h_res, self.spanflow_state, pos=pos_t, strength=self.strength, byte_ids=b_ids)
+                            used_sf_ov = True
+                    except Exception as exc:
+                        print(f"[Plato's Key v2] SpanFlow text resample skipped: {exc}")
+                if not used_sf_ov:
+                    mapped = apply_spanflow_connector(h, self.spanflow_state, pos=None, strength=self.strength)
+                meta = {
+                    "pooled_output": torch.zeros((1, self.key.d_target), dtype=mapped.dtype),
+                    "minimax_token_tags": torch.ones((1, mapped.shape[1]), dtype=torch.long),
+                }
+                cond_out = [[mapped, meta]]
+            else:
+                mapped = apply_platos_key(h, self.key, strength=self.strength)
+                meta = {
+                    "pooled_output": torch.zeros((1, self.key.d_target), dtype=mapped.dtype),
+                    "minimax_token_tags": torch.ones((1, mapped.shape[1]), dtype=torch.long),
+                }
+                cond_out = [[mapped, meta]]
+                if use_char_ov and raw_offs is not None:
+                    valid_list = valid.tolist()
+                    donor_offs = [(int(s), int(e)) for (s, e), keep in zip(raw_offs, valid_list) if keep]
+                    cond_out = _resample_char_overlap_cond(cond_out, text, donor_offs)
             return _inject_h3_token0_sink(cond_out, self.key.d_target, strength=self.strength) if self.inject_token0_sink else cond_out
         finally:
-            if self.offload_to_cpu and device.type == "cuda":
+            self._release_memory(device)
+
+    def _release_memory(self, device: torch.device) -> None:
+        if self.unload_after_encode:
+            self._model = None
+            self._backbone = None
+            import gc
+            gc.collect()
+        elif self.offload_to_cpu and device.type == "cuda":
+            if self._model is not None:
+                self._model.to("cpu")
+            elif self._backbone is not None:
                 self._backbone.to("cpu")
+        if device.type == "cuda" or self.unload_after_encode:
+            if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+            try:
+                import comfy.model_management as mm
+                mm.soft_empty_cache()
+            except Exception:
+                pass
 
     def encode_from_tokens(self, tokens, return_pooled=False, return_dict=False, **kwargs):
         cond_list = self.encode_from_tokens_scheduled(tokens)
@@ -1638,8 +2131,18 @@ def _text_encoder_roots() -> List[Path]:
     return roots
 
 
+def _single_quantized(path: Path) -> bool:
+    from .quantized_loader import base_model, is_quantized_file
+
+    return is_quantized_file(path) and base_model(path) is not None
+
+
 def discover_hf_text_encoders() -> List[str]:
-    """Return every folder & model file inside ComfyUI's text_encoders directories + HF presets."""
+    """Return HF-format model folders inside ComfyUI's text_encoders directories + HF presets.
+
+    Single quantized files whose metadata names their base model (written by LatentFlow, e.g.
+    qwen4_35b_a3b_w4a8_gptq.safetensors) are listed too. Other single-file ComfyUI encoders
+    (e.g. qwen3.5_9b_int8_convrot.safetensors) go through CLIPLoader + Plato's Key Patch CLIP."""
     found: List[str] = []
     seen = set()
     for root in _text_encoder_roots():
@@ -1648,8 +2151,8 @@ def discover_hf_text_encoders() -> List[str]:
                 if item.name.startswith("."):
                     continue
                 if item.is_dir():
-                    # Direct HF folder (has config.json or safetensors)
-                    if (item / "config.json").is_file() or any(item.glob("*.safetensors")):
+                    # HF model folder (transformers needs config.json)
+                    if (item / "config.json").is_file():
                         rel = item.name
                         if rel not in seen:
                             seen.add(rel)
@@ -1657,21 +2160,17 @@ def discover_hf_text_encoders() -> List[str]:
                     else:
                         # One level deeper (e.g. google/gemma-4-31B-it or thinkingmachines/Inkling-2-Mini)
                         for sub in sorted(item.iterdir()):
-                            if sub.is_dir() and ((sub / "config.json").is_file() or any(sub.glob("*.safetensors"))):
+                            if sub.is_dir() and (sub / "config.json").is_file():
                                 rel = f"{item.name}/{sub.name}"
                                 if rel not in seen:
                                     seen.add(rel)
                                     found.append(rel)
-                            elif sub.is_file() and sub.suffix.lower() in (".safetensors", ".bin", ".pt"):
-                                rel = f"{item.name}/{sub.name}"
-                                if rel not in seen:
-                                    seen.add(rel)
-                                    found.append(rel)
-                elif item.is_file() and item.suffix.lower() in (".safetensors", ".bin", ".pt"):
-                    rel = item.name
-                    if rel not in seen:
-                        seen.add(rel)
-                        found.append(rel)
+
+                elif item.suffix == ".safetensors" and item.name not in seen and _single_quantized(item):
+                    # a single quantized file (ComfyUI layout) that names the model it came from: loaded with its
+                    # base model's configuration and tokenizer (see quantized_loader)
+                    seen.add(item.name)
+                    found.append(item.name)
         except Exception:
             pass
     for preset in _HF_PRESETS:
@@ -1799,12 +2298,32 @@ class PlatosKeyHFTextEncoderLoader:
                 ),
             },
             "optional": {
+                "encoder_device": (["auto", "cuda_stream", "cpu"], {
+                    "default": "auto",
+                    "tooltip": "Auto uses full CUDA on 24GB+ GPUs and automatically streams 1 layer at a time (~1.5 GB VRAM) on 8-16GB GPUs. cuda_stream forces layer-by-layer GPU streaming. cpu runs entirely in system RAM (0 VRAM).",
+                }),
+                "unload_after_encode": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Completely unload the text encoder from both VRAM and system RAM after encoding (useful on 32 GB RAM systems; reloads from disk on the next prompt).",
+                }),
+                "packed_experts": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Experimental CUDA path for compatible Qwen4 W4A8 expert weights. Uses quantized matrix multiplication when supported.",
+                }),
                 "hf_download_repo": (
                     "STRING",
                     {
                         "default": "",
                         "multiline": False,
                         "tooltip": "Optional: enter ANY HuggingFace repo ID (e.g. 'Qwen/Qwen3-8B') to validate (config+tokenizer+weights) and download straight into models/text_encoders/.",
+                    },
+                ),
+                "base_model_repo": (
+                    "STRING",
+                    {
+                        "default": "",
+                        "multiline": False,
+                        "tooltip": "Only for a single quantized .safetensors: the HuggingFace repo its configuration and tokenizer come from (e.g. 'Qwen/Qwen4-35B-A3B'). Leave empty when the file names it in its metadata (files written by LatentFlow do).",
                     },
                 ),
                 "inject_token0_sink": (
@@ -1814,6 +2333,7 @@ class PlatosKeyHFTextEncoderLoader:
                         "tooltip": "Restore Qwen3-VL-32B's universal 20 KB Token-0 Attention Sink vector (ON by default). Eliminates clipped/unfinished first-word speech at the start of generated videos across all H3 keys.",
                     },
                 ),
+                **_adapter_strength_inputs(),
             },
         }
 
@@ -1833,26 +2353,58 @@ class PlatosKeyHFTextEncoderLoader:
         hf_repo_id_override: str = "",
         key_path_override: str = "",
         inject_token0_sink: bool = True,
+        text_lora_strength: float = 1.0,
+        vision_lora_strength: float = 1.0,
+        base_model_repo: str = "",
+        encoder_device: str = "auto",
+        packed_experts: bool = False,
+        unload_after_encode: bool = False,
     ) -> Tuple[Any]:
         dl_repo = (hf_download_repo or hf_repo_id_override or "").strip()
+        quantized_file = None
         if dl_repo:
             resolved_model = _validate_and_download_hf_repo(dl_repo)
         else:
             resolved_model = resolve_hf_text_encoder(text_encoder, "")
             if text_encoder.strip().startswith("hf:"):
                 resolved_model = _validate_and_download_hf_repo(resolved_model)
+            elif Path(resolved_model).is_file() and resolved_model.endswith(".safetensors"):
+                from . import qwen4_native
+                from .quantized_loader import base_model, config_folder
+
+                path = Path(resolved_model)
+                if qwen4_native.is_qwen4_safetensors(path):
+                    quantized_file = str(path)
+                    local_hf = path.parent / f".{path.stem}.hf"
+                    resolved_model = str(local_hf) if local_hf.is_dir() else ""
+                else:
+                    repo = (base_model_repo or "").strip() or base_model(path)
+                    if not repo:
+                        raise ValueError(
+                            f"[Plato's Key] '{path.name}' does not name the model it came from: set base_model_repo to the "
+                            "HuggingFace repo its configuration and tokenizer come from (e.g. 'Qwen/Qwen4-35B-A3B').")
+                    quantized_file = str(path)
+                    resolved_model = str(config_folder(path, repo))
+            elif Path(resolved_model).exists() and not (Path(resolved_model) / "config.json").is_file():
+                raise ValueError(
+                    f"[Plato's Key] '{text_encoder}' is not a HuggingFace model folder (no config.json), so this loader "
+                    "cannot read it. For single-file ComfyUI text encoders use the regular CLIPLoader node and connect "
+                    "it to 'Plato's Key Patch CLIP' instead."
+                )
         is_raw = (key_file == "(none - raw unpatched)") and not (key_path_override and key_path_override.strip())
         if is_raw:
             key = None
             te_lora_pairs, te_lora_scale = {}, 1.0
             vis_lora_pairs, vis_lora_scale = {}, 1.0
             vision_proj = None
+            spanflow_state = None
         else:
             key_path = resolve_key_path(key_file, key_path_override)
             key = get_cached_key(key_path)
             te_lora_pairs, te_lora_scale = _load_te_lora_pairs(key_path)
             vis_lora_pairs, vis_lora_scale = _load_vis_lora_pairs(key_path)
             vision_proj = _load_vision_proj(key_path)
+            spanflow_state = load_spanflow_state(key_path)
         clip = _HFPlatosKeyCLIP(
             model_id=resolved_model,
             key=key,
@@ -1860,10 +2412,78 @@ class PlatosKeyHFTextEncoderLoader:
             dtype_str=dtype,
             offload_to_cpu=bool(offload_to_cpu),
             te_lora_pairs=te_lora_pairs,
-            te_lora_scale=te_lora_scale,
+            te_lora_scale=te_lora_scale * float(text_lora_strength),
             inject_token0_sink=bool(inject_token0_sink),
             vision_proj=vision_proj,
             vis_lora_pairs=vis_lora_pairs,
-            vis_lora_scale=vis_lora_scale,
+            vis_lora_scale=vis_lora_scale * float(vision_lora_strength),
+            quantized_file=quantized_file,
+            encoder_device=encoder_device,
+            packed_experts=packed_experts,
+            unload_after_encode=unload_after_encode,
+            spanflow_state=spanflow_state,
         )
         return (clip,)
+
+
+
+def _merge_streams(hidden_states):
+    """Models with hyper-connections (Qwen4) keep k residual streams side by side in their intermediate hidden states
+    (k x the model width) and mix them only after the last layer: average the streams so every layer has the width
+    of the last one."""
+    width = hidden_states[-1].shape[-1]
+    merged = []
+    for h in hidden_states:
+        if h.shape[-1] != width and h.shape[-1] % width == 0:
+            h = h.unflatten(-1, (h.shape[-1] // width, width)).mean(-2)
+        merged.append(h)
+    return tuple(merged)
+
+def discover_text_encoder_files() -> List[str]:
+    """Every .safetensors under ComfyUI's text_encoders folders (subfolders included)."""
+    names: List[str] = []
+    if folder_paths is not None:
+        try:
+            names = [n for n in folder_paths.get_filename_list("text_encoders") if n.endswith(".safetensors")]
+        except Exception:
+            names = []
+    if not names:
+        for root in _text_encoder_roots():
+            names += [str(p.relative_to(root)).replace("\\", "/") for p in sorted(root.rglob("*.safetensors"))
+                      if not any(part.startswith(".") for part in p.relative_to(root).parts)]
+    return sorted(set(names)) or ["(no .safetensors in models/text_encoders)"]
+
+
+def _text_encoder_file(name: str) -> str:
+    if folder_paths is not None:
+        try:
+            found = folder_paths.get_full_path("text_encoders", name)
+            if found:
+                return found
+        except Exception:
+            pass
+    for root in _text_encoder_roots():
+        if (root / name).is_file():
+            return str(root / name)
+    raise FileNotFoundError(f"[H3 Text Encoders] {name} was not found in models/text_encoders/.")
+
+
+class H3SafetensorsTextEncoderLoader(PlatosKeyHFTextEncoderLoader):
+    """Load one .safetensors from ComfyUI's text_encoders folder through transformers (quantized ones included).
+    Not tied to Plato's Key: with key_file '(none - raw unpatched)' it is a plain text encoder loader."""
+
+    CATEGORY = "loaders"
+
+    @classmethod
+    def INPUT_TYPES(cls) -> Dict[str, Any]:
+        types = PlatosKeyHFTextEncoderLoader.INPUT_TYPES()
+        required = {"safetensors_file": (discover_text_encoder_files(), {
+            "tooltip": "A single .safetensors from models/text_encoders/ (e.g. qwen4_35b_a3b_w4a8_gptq_ngram_bf16.safetensors). "
+                       "Quantized files in ComfyUI's layout stay packed and are expanded layer by layer while encoding."})}
+        required.update({k: v for k, v in types["required"].items() if k != "text_encoder"})
+        optional = {k: v for k, v in types["optional"].items() if k not in ("hf_download_repo",)}
+        return {"required": required, "optional": optional}
+
+    def load(self, safetensors_file: str, key_file: str, **kwargs) -> Tuple[Any]:
+        kwargs.pop("hf_download_repo", None)
+        return super().load(text_encoder=_text_encoder_file(safetensors_file), key_file=key_file, **kwargs)

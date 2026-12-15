@@ -49,6 +49,19 @@ from .direct_transfer_nodes import (
 )
 
 
+def _latent_fits(previous, latent):
+    """A saved clip latent can be continued only into a scene of the same size and latent layout."""
+    try:
+        before = _chain._streams_from_latent(previous)
+        now = _chain._streams_from_latent(latent)
+        video_ok = (before[0].dim() == now[0].dim() and before[0].shape[1] == now[0].shape[1]
+                    and tuple(before[0].shape[3:]) == tuple(now[0].shape[3:]))
+        audio_ok = before[1].dim() == now[1].dim() and before[1].shape[1] == now[1].shape[1]
+        return bool(video_ok and audio_ok)
+    except Exception:  # noqa: BLE001 - anything unexpected: use the video path
+        return False
+
+
 class _SplitTrim(int):
     """INT-compatible internal contract for head context plus H3 tail padding."""
 
@@ -59,8 +72,12 @@ class _SplitTrim(int):
         return obj
 
 
+WORK_FOLDER = "_work"  # the Plan's own folder inside the Clip Bin when output_name is empty: emptied each session
+_work_cleared = set()
+
+
 def _safe_run_name(value: str) -> str:
-    if str(value).replace('\\', '/').startswith('Sexy AI Studio/'):
+    if '/' in str(value).replace('\\', '/').strip().strip('/'):
         return _chain._safe_name(value, 'h3_chain')
     value = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "h3_chain"))
     value = value.strip("._-")
@@ -141,8 +158,10 @@ class SimpleH3ChainPlan(_chain.MiniMaxH3ChainPlan):
                     "default": "generated_audio",
                 }),
                 "output_name": ("STRING", {
-                    "default": "h3_chain",
-                    "tooltip": "Folder and final-chain name. Use a new name for a new production.",
+                    "default": "",
+                    "tooltip": "Working folder of the run (checkpoints, temporary previews). Leave it empty: it "
+                               "goes inside the workflow's Clip Bin, in _work, emptied when ComfyUI starts a new "
+                               "session. Your clips and finals are always in the Clip Bin.",
                 }),
                 "base_preview": ("BOOLEAN", {
                     "default": False,
@@ -215,7 +234,7 @@ class SimpleH3ChainPlan(_chain.MiniMaxH3ChainPlan):
         """
         return hashlib.sha256(json.dumps(
             (cls._context_configuration(prompt), cls._has_refined_continuity(prompt),
-             cls._composed_memory_configuration(prompt)),
+             cls._composed_memory_configuration(prompt), cls._bin_of(prompt)),
             ensure_ascii=False,
             separators=(",", ":"),
         ).encode("utf-8")).hexdigest()
@@ -280,6 +299,35 @@ class SimpleH3ChainPlan(_chain.MiniMaxH3ChainPlan):
         # Cuts keeps only a weak visual state reference and begins a fresh
         # camera setup; every other mode defaults to same-take masked continuity.
         return "39", ("masked_cut" if mode == "Cinematic Cuts" else "masked_av")
+
+    @staticmethod
+    def _bin_of(prompt):
+        """The workflow's Clip Bin (from the prompt): the automatic working folder follows it."""
+        if isinstance(prompt, dict):
+            for node in prompt.values():
+                if isinstance(node, dict) and node.get("class_type") == "SimpleH3ClipBin":
+                    value = (node.get("inputs") or {}).get("bin_name")
+                    if isinstance(value, str) and value.strip():
+                        return value
+        return "Clip_Bin"
+
+    @staticmethod
+    def _work_run_name(output_name, prompt):
+        """output_name as given, or empty: <the workflow's Clip Bin>/_work, emptied the first time this ComfyUI
+        session uses it (working files only: the clips and finals live in the Clip Bin)."""
+        if str(output_name or "").strip():
+            return _safe_run_name(output_name)
+        from . import clip_bin
+        name = f"{clip_bin.safe_bin_name(clip_bin.bin_from_prompt(prompt))}/{WORK_FOLDER}"
+        if name not in _work_cleared:
+            _work_cleared.add(name)
+            try:
+                path = os.path.join(clip_bin.bin_dir(clip_bin.bin_from_prompt(prompt)), WORK_FOLDER)
+                if os.path.isdir(path):
+                    shutil.rmtree(path, ignore_errors=True)
+            except Exception as error:  # noqa: BLE001 - leftover working files never stop a run
+                _chain._LOG.warning("Simple H3: could not empty %s: %s", name, error)
+        return name
 
     def build(
         self, plan_json_input, width, height, audio_mode, output_name,
@@ -346,7 +394,7 @@ class SimpleH3ChainPlan(_chain.MiniMaxH3ChainPlan):
                 else "before"
             )
 
-        run_name = _safe_run_name(output_name)
+        run_name = self._work_run_name(output_name, prompt)
         cut_contract = (
             ":cut_contract=visual_reference_v2"
             if context_type == "masked_cut" else ""
@@ -701,12 +749,22 @@ class SimpleH3ChainContext(_chain.MiniMaxH3ChainContext):
         )
         external_first = index == 1 and bool(state.get("external_context"))
         if context_type in ("masked_av", "transfer_av", "composed_av") and external_first:
-            # Imported media has no original sampler latent to copy. Seed the
-            # first generated scene through the established VAE-guide path;
-            # subsequent generated scenes switch to lossless masked AV.
-            context_type = "video"
-            context_frames = "39"
-            cut_reference = False
+            exact = state.get("previous_latent")
+            if exact is not None and _latent_fits(exact, latent):
+                # a Clip Bin clip with its sampled latent: continue the same take (masked AV); there is no
+                # earlier scene in this plan to compose with
+                context_type = "masked_av"
+            else:
+                # Imported media has no original sampler latent to copy. Seed the
+                # first generated scene through the established VAE-guide path;
+                # subsequent generated scenes switch to lossless masked AV.
+                if exact is not None:
+                    _chain._LOG.warning("Simple H3: the previous clip's latent does not fit this plan "
+                                        "(size changed); continuing from its video.")
+                state = dict(state, previous_latent=None)
+                context_type = "video"
+                context_frames = "39"
+                cut_reference = False
         if index == 1 and not external_first:
             first_tail_trim = max(
                 0,
@@ -1738,6 +1796,12 @@ NODE_CLASS_MAPPINGS.update(_KEY_CLASSES)
 from .clip_bin import NODE_CLASS_MAPPINGS as _BIN_CLASSES
 from .clip_bin import NODE_DISPLAY_NAME_MAPPINGS as _BIN_NAMES
 NODE_CLASS_MAPPINGS.update(_BIN_CLASSES)
+from .chain_finish import NODE_CLASS_MAPPINGS as _FINISH_CLASSES
+from .chain_finish import NODE_DISPLAY_NAME_MAPPINGS as _FINISH_NAMES
+NODE_CLASS_MAPPINGS.update(_FINISH_CLASSES)
+from .previous_clip import NODE_CLASS_MAPPINGS as _PREVIOUS_CLASSES
+from .previous_clip import NODE_DISPLAY_NAME_MAPPINGS as _PREVIOUS_NAMES
+NODE_CLASS_MAPPINGS.update(_PREVIOUS_CLASSES)
 
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -1769,6 +1833,8 @@ NODE_DISPLAY_NAME_MAPPINGS.update(_DIRECT_TRANSFER_NODE_DISPLAY_NAME_MAPPINGS)
 NODE_DISPLAY_NAME_MAPPINGS.update(_REMAKE_NAMES)
 NODE_DISPLAY_NAME_MAPPINGS.update(_KEY_NAMES)
 NODE_DISPLAY_NAME_MAPPINGS.update(_BIN_NAMES)
+NODE_DISPLAY_NAME_MAPPINGS.update(_FINISH_NAMES)
+NODE_DISPLAY_NAME_MAPPINGS.update(_PREVIOUS_NAMES)
 
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

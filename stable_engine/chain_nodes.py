@@ -117,12 +117,13 @@ def _fingerprint(value: Any) -> str:
 
 
 def _safe_name(value: str, fallback: str = "chain") -> str:
-    studio_path = str(value or '').replace('\\', '/')
-    if studio_path.startswith('Sexy AI Studio/'):
-        parts = studio_path.split('/')[1:]
-        if not parts or any(not re.fullmatch(r'[A-Za-z0-9_-]{1,96}', p) for p in parts):
-            raise ValueError('Invalid Studio project path.')
-        return 'Sexy AI Studio/' + '/'.join(parts)
+    path = str(value or '').replace('\\', '/').strip().strip('/')
+    if '/' in path:
+        # a folder inside ComfyUI's output, with sub-folders (as the Clip Bin names them)
+        parts = [re.sub(r"[^A-Za-z0-9 ._-]+", "_", part).strip(" .")[:96] for part in path.split('/')]
+        parts = [part for part in parts if part]
+        if parts:
+            return '/'.join(parts[:8])
     text = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "").strip())
     text = text.strip("._-")
     return (text or fallback)[:96]
@@ -1459,8 +1460,14 @@ def _initial_state(plan: dict[str, Any], start_clip: int,
             "previous_frames": (
                 external_context.get("context_frames")
                 if isinstance(external_context, dict) else None),
-            "previous_latent": None,
-            "previous_refined_latent": None,
+            # a clip continued from the Clip Bin brings its sampled latent (Save Scene & Final): the first
+            # scene then continues it with masked AV, exactly as scenes continue inside one run
+            "previous_latent": (
+                external_context.get("previous_latent")
+                if isinstance(external_context, dict) else None),
+            "previous_refined_latent": (
+                external_context.get("previous_refined_latent")
+                if isinstance(external_context, dict) else None),
             "previous_audio": (
                 external_context.get("context_audio")
                 if isinstance(external_context, dict) else None),

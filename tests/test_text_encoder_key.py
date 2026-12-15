@@ -56,6 +56,9 @@ class TextEncoderKeyTests(unittest.TestCase):
         (cls.tmp / "clip_projections").mkdir()
         folder = types.ModuleType("folder_paths")
         folder.models_dir = str(cls.tmp)
+        folder.folder_names_and_paths = {"clip_projections": ([str(cls.tmp / "clip_projections")], {".safetensors"})}
+        folder.add_model_folder_path = lambda name, path, is_default=False: None
+        folder.get_folder_paths = lambda name: folder.folder_names_and_paths.get(name, ([], set()))[0]
         sys.modules["folder_paths"] = folder
         package = types.ModuleType("sh3_key_pkg")
         package.__path__ = [str(ROOT)]

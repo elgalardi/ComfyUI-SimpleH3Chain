@@ -17,6 +17,11 @@ app.registerExtension({
                 if (typeof values[1] === "string") values.splice(1, 1);
                 continue;
             }
+            if (node.type === "SimpleH3ChainSaveFinish") {
+                // Old layout: filename, save_output, show_preview, preserve_recovery, use_video_audio.
+                if (typeof values[0] === "string") values.splice(0, 3);
+                continue;
+            }
             if (node.type !== "SimpleH3CompactContinuousPlanJSON") continue;
             // The former combo serialized seconds as a string, in the same slot.
             if (typeof values[0] === "string") {
