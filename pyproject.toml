@@ -18,5 +18,4 @@ Documentation = "https://github.com/elgalardi/ComfyUI-SimpleH3Chain#readme"
 [tool.comfy]
 PublisherId = "elgalardi"
 DisplayName = "Simple H3 Chain"
-Icon = ""
 requires-comfyui = ">=0.38.0"
