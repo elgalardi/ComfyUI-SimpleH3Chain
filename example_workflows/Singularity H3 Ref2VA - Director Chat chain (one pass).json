@@ -371,7 +371,7 @@
           ]
         }
       ],
-      "title": "Model — Singularity Ref2VA v2",
+      "title": "Model \u2014 Singularity Ref2VA v2",
       "properties": {
         "Node name for S&R": "UNETLoader"
       },
@@ -736,7 +736,7 @@
       ],
       "size": [
         560,
-        430
+        720
       ],
       "flags": {},
       "order": 8,
@@ -746,10 +746,10 @@
       "title": "How to use",
       "properties": {},
       "widgets_values": [
-        "## Singularity H3 Ref2VA + Director Chat — one pass\n\n1. Connect one LLM node to the chat (OpenRouter, LLM API, Ollama or local Qwen) and paste its key if it needs one.\n2. Add reference pictures, videos or audios in the chat's own slots: they reach H3 through Chat references.\n3. Talk to the chat, ask for a prompt or a sequence and press **Use**: each scene runs, the clip goes to the Clip Bin.\n4. 🎞 **Continue** in the chat carries the last clip of the Clip Bin on.\n\n**Model:** Minimax-h3 Singularity Ref2VA v2 + DMAD 4-step LoRA, shift 12/3, lcm, 4 steps, one pass at the size of **Resolution**.\n\n**Second pass:** take `output` of *Sampling — one pass*, upscale and refine it, and send the refined frames to *Finish clip* through `delivery_images` (see the SimpleH3Chain README)."
+        "## Singularity H3 Ref2VA + Director Chat \u2014 one pass\n\n1. Connect one LLM node to the chat (OpenRouter, LLM API, Ollama or local Qwen) and paste its key if it needs one.\n2. Add reference pictures, videos or audios in the chat's own slots: they reach H3 through Chat references.\n3. Talk to the chat, ask for a prompt or a sequence and press **Use**: each scene runs, the clip goes to the Clip Bin.\n4. \ud83c\udf9e **Continue** in the chat carries the last clip of the Clip Bin on.\n\n**Model:** Minimax-h3 Singularity Ref2VA v2 + DMAD 4-step LoRA, shift 12/3, lcm, 4 steps, one pass at the size of **Resolution**.\n\n**Second pass:** take `output` of *Sampling \u2014 one pass*, upscale and refine it, and send the refined frames to *Finish clip* through `delivery_images` (see the SimpleH3Chain README).\n\n### Continuity: how the Clip Bin feeds the chat\nThis continuity setup runs on **SimpleH3Chain** (Plan, Continuity, Previous Clip, Finish clip, Clip Bin).\n\n- Every finished clip goes to the **Clip Bin**, with the chat prompt that made it.\n- On \ud83c\udf9e **Continue** (and each Auto turn) the chat takes the **newest clip of the Bin** and sends the LLM still frames of it: four moments and the last frame, each with its time (or the clip itself with *Send the clip as video*). They are only for the LLM, so it keeps the same people, outfits, place and light; they never reach H3.\n- **Previous Clip** then carries that same clip on from its saved latent, so the join is seamless. A continued clip loses its first ~1.6 s (they overlap the previous one); the chat tells the LLM."
       ],
       "widgets_values_named": {
-        "text": "## Singularity H3 Ref2VA + Director Chat — one pass\n\n1. Connect one LLM node to the chat (OpenRouter, LLM API, Ollama or local Qwen) and paste its key if it needs one.\n2. Add reference pictures, videos or audios in the chat's own slots: they reach H3 through Chat references.\n3. Talk to the chat, ask for a prompt or a sequence and press **Use**: each scene runs, the clip goes to the Clip Bin.\n4. 🎞 **Continue** in the chat carries the last clip of the Clip Bin on.\n\n**Model:** Minimax-h3 Singularity Ref2VA v2 + DMAD 4-step LoRA, shift 12/3, lcm, 4 steps, one pass at the size of **Resolution**.\n\n**Second pass:** take `output` of *Sampling — one pass*, upscale and refine it, and send the refined frames to *Finish clip* through `delivery_images` (see the SimpleH3Chain README)."
+        "text": "## Singularity H3 Ref2VA + Director Chat \u2014 one pass\n\n1. Connect one LLM node to the chat (OpenRouter, LLM API, Ollama or local Qwen) and paste its key if it needs one.\n2. Add reference pictures, videos or audios in the chat's own slots: they reach H3 through Chat references.\n3. Talk to the chat, ask for a prompt or a sequence and press **Use**: each scene runs, the clip goes to the Clip Bin.\n4. \ud83c\udf9e **Continue** in the chat carries the last clip of the Clip Bin on.\n\n**Model:** Minimax-h3 Singularity Ref2VA v2 + DMAD 4-step LoRA, shift 12/3, lcm, 4 steps, one pass at the size of **Resolution**.\n\n**Second pass:** take `output` of *Sampling \u2014 one pass*, upscale and refine it, and send the refined frames to *Finish clip* through `delivery_images` (see the SimpleH3Chain README).\n\n### Continuity: how the Clip Bin feeds the chat\nThis continuity setup runs on **SimpleH3Chain** (Plan, Continuity, Previous Clip, Finish clip, Clip Bin).\n\n- Every finished clip goes to the **Clip Bin**, with the chat prompt that made it.\n- On \ud83c\udf9e **Continue** (and each Auto turn) the chat takes the **newest clip of the Bin** and sends the LLM still frames of it: four moments and the last frame, each with its time (or the clip itself with *Send the clip as video*). They are only for the LLM, so it keeps the same people, outfits, place and light; they never reach H3.\n- **Previous Clip** then carries that same clip on from its saved latent, so the join is seamless. A continued clip loses its first ~1.6 s (they overlap the previous one); the chat tells the LLM."
       },
       "color": "#432",
       "bgcolor": "#653"
@@ -943,7 +943,7 @@
           ]
         }
       ],
-      "title": "Director Chat — talk, then press Use",
+      "title": "Director Chat \u2014 talk, then press Use",
       "properties": {
         "Node name for S&R": "DirectorChat"
       },
@@ -1651,7 +1651,7 @@
           "links": null
         }
       ],
-      "title": "Continue — last clip of the Clip Bin",
+      "title": "Continue \u2014 last clip of the Clip Bin",
       "properties": {
         "Node name for S&R": "SimpleH3PreviousClip"
       },
@@ -2352,7 +2352,7 @@
           ]
         }
       ],
-      "title": "Sampler — lcm",
+      "title": "Sampler \u2014 lcm",
       "properties": {
         "Node name for S&R": "KSamplerSelect"
       },
@@ -2422,7 +2422,7 @@
           ]
         }
       ],
-      "title": "Scheduler — simple, 4 steps",
+      "title": "Scheduler \u2014 simple, 4 steps",
       "properties": {
         "Node name for S&R": "BasicScheduler"
       },
@@ -2543,7 +2543,7 @@
           "links": null
         }
       ],
-      "title": "Sampling — one pass",
+      "title": "Sampling \u2014 one pass",
       "properties": {
         "Node name for S&R": "SamplerCustomAdvanced"
       }
@@ -2815,7 +2815,7 @@
           "links": null
         }
       ],
-      "title": "Finish clip — to the Clip Bin",
+      "title": "Finish clip \u2014 to the Clip Bin",
       "properties": {
         "Node name for S&R": "SimpleH3ChainSaveFinish"
       },
@@ -2870,7 +2870,7 @@
         }
       ],
       "outputs": [],
-      "title": "Clip Bin — clips, finals and prompts",
+      "title": "Clip Bin \u2014 clips, finals and prompts",
       "properties": {
         "Node name for S&R": "SimpleH3ClipBin",
         "h3bin_pick": []
@@ -3456,7 +3456,7 @@
     },
     {
       "id": 2,
-      "title": "01 — Models",
+      "title": "01 \u2014 Models",
       "bounding": [
         -30,
         280,
@@ -3468,7 +3468,7 @@
     },
     {
       "id": 3,
-      "title": "02 — Director Chat / length / size",
+      "title": "02 \u2014 Director Chat / length / size",
       "bounding": [
         630,
         280,
@@ -3480,7 +3480,7 @@
     },
     {
       "id": 4,
-      "title": "03 — Plan / continue",
+      "title": "03 \u2014 Plan / continue",
       "bounding": [
         1690,
         280,
@@ -3492,7 +3492,7 @@
     },
     {
       "id": 5,
-      "title": "04 — Generation (one pass)",
+      "title": "04 \u2014 Generation (one pass)",
       "bounding": [
         2230,
         280,
@@ -3504,7 +3504,7 @@
     },
     {
       "id": 6,
-      "title": "05 — Decode / finish / Clip Bin",
+      "title": "05 \u2014 Decode / finish / Clip Bin",
       "bounding": [
         3090,
         280,
