@@ -11,7 +11,7 @@ unchanged. Context Loop does not need to be installed separately.
 
 ## Example workflows
 
-`example_workflows/` (also in ComfyUI's Templates, under ComfyUI-SimpleH3Chain): Ref2VA, I2V and T2V with [Director Chat](https://github.com/elgalardi/ComfyUI-Director-Chat), the Clip Bin and Continue, on Minimax-h3 Singularity Ref2VA v2 with the DMAD 4-step LoRA, in one pass. Add your own second pass from there.
+`example_workflows/` (also in ComfyUI's Templates, under ComfyUI-SimpleH3Chain): Ref2VA, I2V and T2V with [Director Chat](https://github.com/elgalardi/ComfyUI-Director-Chat), the Clip Bin and Continue, on Minimax-h3 Singularity Ref2VA v2 with the DMAD 4-step LoRA, in one pass. Add your own second pass from there. The example workflows use the core node Model Attention Backend: they need a recent ComfyUI (0.38 or newer).
 
 In these workflows the Clip Bin is what the chat watches: on 🎞 Continue it sends the LLM still frames of the newest clip (four moments and the last frame, only for the LLM, never to H3), and Previous Clip carries that clip on from its saved latent.
 
