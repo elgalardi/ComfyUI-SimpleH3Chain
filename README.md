@@ -1,5 +1,10 @@
 # ComfyUI Simple H3 Chain
 
+> **Note:** I'm not a professional developer. I built this for my own MiniMax H3
+> workflow, so it may have bugs or rough edges. If something breaks, please
+> open an issue with your workflow and the console error, and I'll do my best
+> to fix it.
+
 Focused orchestration for the current Ref2VA, FL2VA and still-image workflows.
 Native MiniMax H3 model loading, conditioning, sampling and decoding remain
 unchanged. Context Loop does not need to be installed separately.
@@ -266,3 +271,10 @@ For original-audio conditioning, `Prepare Loaded AV Block` accepts the **same bl
 `SimpleH3LatentUpscale2D` (Simple H3 Latent Upscale — Learned 2D) is bundled with this package and needs no external LBH node installation. It uses LBH-compatible 2D checkpoints in `models/latent_upscale_models`, including `minimax_h3_latent_upscaler_2d_conv_v1_fp16.safetensors`. Download weights from https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler. Supports target dimensions, scale or megapixels, sharpness 1–6, and temporal chunking. Video-only and joint H3 AV latents are accepted; audio and metadata are retained, and video masks are resized with nearest-neighbor sampling.
 
 When using an external upscale before Ultimate Upscale in a scene chain, connect the original first-pass latent to Ultimate Upscale `base_context_latent`. Feed the upscaled AV latent to its normal `latent` input. This keeps low-resolution continuation separate from the protected HQ tail. Existing internal-upscale workflows need no change. See THIRD_PARTY_NOTICES.md for LBH attribution.
+
+## Support
+
+If this saves you time, you can buy me a coffee on
+[Ko-fi](https://ko-fi.com/davidgalardi). Thank you!
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/davidgalardi)
