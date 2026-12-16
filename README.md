@@ -9,6 +9,10 @@ Focused orchestration for the current Ref2VA, FL2VA and still-image workflows.
 Native MiniMax H3 model loading, conditioning, sampling and decoding remain
 unchanged. Context Loop does not need to be installed separately.
 
+## Example workflows
+
+`example_workflows/` (also in ComfyUI's Templates, under ComfyUI-SimpleH3Chain): Ref2VA, I2V and T2V with [Director Chat](https://github.com/elgalardi/ComfyUI-Director-Chat), the Clip Bin and Continue, on Minimax-h3 Singularity Ref2VA v2 with the DMAD 4-step LoRA, in one pass. Add your own second pass from there.
+
 ## Experimental composed AV context
 
 On **Simple H3 Context**, select `context_type=composed_av` to compare with

@@ -1,0 +1,3112 @@
+{
+  "id": "e2ab4490-7af6-45fa-b315-f5cb7995d46e",
+  "revision": 0,
+  "last_node_id": 33,
+  "last_link_id": 52,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "DirectorChatOpenRouter",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        360,
+        126
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "api_key",
+          "name": "api_key",
+          "type": "STRING",
+          "widget": {
+            "name": "api_key"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "STRING",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "timeout_seconds",
+          "name": "timeout_seconds",
+          "type": "INT",
+          "widget": {
+            "name": "timeout_seconds"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "llm_model",
+          "name": "llm_model",
+          "type": "LLMMODEL",
+          "links": [
+            4
+          ]
+        },
+        {
+          "localized_name": "credits_remaining",
+          "name": "credits_remaining",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "DirectorChatOpenRouter"
+      },
+      "widgets_values": [
+        "",
+        "x-ai/grok-4.20",
+        300
+      ],
+      "widgets_values_named": {
+        "api_key": "",
+        "model": "x-ai/grok-4.20",
+        "timeout_seconds": 300
+      }
+    },
+    {
+      "id": 2,
+      "type": "DirectorChatLLMAPI",
+      "pos": [
+        400,
+        0
+      ],
+      "size": [
+        274.448828125,
+        130
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "STRING",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "api_key",
+          "name": "api_key",
+          "type": "STRING",
+          "widget": {
+            "name": "api_key"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "timeout_seconds",
+          "name": "timeout_seconds",
+          "type": "INT",
+          "widget": {
+            "name": "timeout_seconds"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "llm_model",
+          "name": "llm_model",
+          "type": "LLMMODEL",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "DirectorChatLLMAPI"
+      },
+      "widgets_values": [
+        "http://127.0.0.1:8080/v1",
+        "",
+        "",
+        300
+      ],
+      "widgets_values_named": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "",
+        "api_key": "",
+        "timeout_seconds": 300
+      }
+    },
+    {
+      "id": 3,
+      "type": "DirectorChatOllama",
+      "pos": [
+        740,
+        0
+      ],
+      "size": [
+        304.7798828125,
+        202
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "server_url",
+          "name": "server_url",
+          "type": "STRING",
+          "widget": {
+            "name": "server_url"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "STRING",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "api_key",
+          "name": "api_key",
+          "type": "STRING",
+          "widget": {
+            "name": "api_key"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "keep_alive",
+          "name": "keep_alive",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "keep_alive"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "thinking",
+          "name": "thinking",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "thinking"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "context_length",
+          "name": "context_length",
+          "type": "INT",
+          "widget": {
+            "name": "context_length"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "timeout_seconds",
+          "name": "timeout_seconds",
+          "type": "INT",
+          "widget": {
+            "name": "timeout_seconds"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "llm_model",
+          "name": "llm_model",
+          "type": "LLMMODEL",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "DirectorChatOllama"
+      },
+      "widgets_values": [
+        "http://127.0.0.1:11434",
+        "huihui_ai/gemma-4-abliterated:12b",
+        "",
+        false,
+        false,
+        32768,
+        600
+      ],
+      "widgets_values_named": {
+        "server_url": "http://127.0.0.1:11434",
+        "model": "huihui_ai/gemma-4-abliterated:12b",
+        "api_key": "",
+        "keep_alive": false,
+        "thinking": false,
+        "context_length": 32768,
+        "timeout_seconds": 600
+      }
+    },
+    {
+      "id": 4,
+      "type": "DirectorChatQwenLocal",
+      "pos": [
+        1090,
+        0
+      ],
+      "size": [
+        390,
+        106
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip_name",
+          "name": "clip_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "clip_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "clip_type",
+          "name": "clip_type",
+          "type": "COMBO",
+          "widget": {
+            "name": "clip_type"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "load_device",
+          "name": "load_device",
+          "type": "COMBO",
+          "widget": {
+            "name": "load_device"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "llm_model",
+          "name": "llm_model",
+          "type": "LLMMODEL",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "DirectorChatQwenLocal"
+      },
+      "widgets_values": [
+        "qwen3-vl-4b-heretic_int8.safetensors",
+        "ltxv",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "qwen3-vl-4b-heretic_int8.safetensors",
+        "clip_type": "ltxv",
+        "load_device": "default"
+      }
+    },
+    {
+      "id": 5,
+      "type": "UNETLoader",
+      "pos": [
+        0,
+        380
+      ],
+      "size": [
+        560,
+        82
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "unet_name",
+          "name": "unet_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "unet_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "weight_dtype",
+          "name": "weight_dtype",
+          "type": "COMBO",
+          "widget": {
+            "name": "weight_dtype"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "Model — Singularity Ref2VA v2",
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "widgets_values": [
+        "Minimax-h3_Singularity_ref2va_v2_pruned_int8.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "Minimax-h3_Singularity_ref2va_v2_pruned_int8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 6,
+      "type": "ModelAttentionBackend",
+      "pos": [
+        0,
+        532
+      ],
+      "size": [
+        560,
+        58
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 1
+        },
+        {
+          "localized_name": "backend",
+          "name": "attention",
+          "type": "COMBO",
+          "widget": {
+            "name": "attention"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ModelAttentionBackend"
+      },
+      "widgets_values": [
+        "comfy kitchen attention"
+      ],
+      "widgets_values_named": {
+        "attention": "comfy kitchen attention"
+      }
+    },
+    {
+      "id": 7,
+      "type": "MiniMaxH3SigmaShift",
+      "pos": [
+        0,
+        660
+      ],
+      "size": [
+        560,
+        82
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 2
+        },
+        {
+          "localized_name": "shift_video",
+          "name": "shift_video",
+          "type": "FLOAT",
+          "widget": {
+            "name": "shift_video"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "shift_audio",
+          "name": "shift_audio",
+          "type": "FLOAT",
+          "widget": {
+            "name": "shift_audio"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "Shift 12 / 3",
+      "properties": {
+        "Node name for S&R": "MiniMaxH3SigmaShift"
+      },
+      "widgets_values": [
+        12,
+        3
+      ],
+      "widgets_values_named": {
+        "shift_video": 12,
+        "shift_audio": 3
+      }
+    },
+    {
+      "id": 8,
+      "type": "LoraLoaderModelOnly",
+      "pos": [
+        0,
+        812
+      ],
+      "size": [
+        560,
+        82
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 3
+        },
+        {
+          "localized_name": "lora_name",
+          "name": "lora_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "strength_model",
+          "name": "strength_model",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength_model"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            31,
+            32
+          ]
+        }
+      ],
+      "title": "DMAD 4-step LoRA",
+      "properties": {
+        "Node name for S&R": "LoraLoaderModelOnly"
+      },
+      "widgets_values": [
+        "minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+        1
+      ],
+      "widgets_values_named": {
+        "lora_name": "minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+        "strength_model": 1
+      }
+    },
+    {
+      "id": 9,
+      "type": "CLIPLoader",
+      "pos": [
+        0,
+        964
+      ],
+      "size": [
+        560,
+        106
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip_name",
+          "name": "clip_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "clip_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "type",
+          "name": "type",
+          "type": "COMBO",
+          "widget": {
+            "name": "type"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "device",
+          "name": "device",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "device"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CLIP",
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            18
+          ]
+        }
+      ],
+      "title": "Text encoder",
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "widgets_values": [
+        "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "minimax",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "type": "minimax",
+        "device": "default"
+      }
+    },
+    {
+      "id": 10,
+      "type": "VAELoader",
+      "pos": [
+        0,
+        1140
+      ],
+      "size": [
+        560,
+        58
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            23,
+            27,
+            40
+          ]
+        }
+      ],
+      "title": "Video VAE",
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "minimax_h3_video_vae_int8_convrot.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 11,
+      "type": "VAELoader",
+      "pos": [
+        0,
+        1268
+      ],
+      "size": [
+        560,
+        58
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            24,
+            29,
+            42
+          ]
+        }
+      ],
+      "title": "Audio VAE",
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+      }
+    },
+    {
+      "id": 12,
+      "type": "MarkdownNote",
+      "pos": [
+        0,
+        1428
+      ],
+      "size": [
+        560,
+        430
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "How to use",
+      "properties": {},
+      "widgets_values": [
+        "## Singularity H3 T2V + Director Chat — one pass\n\n1. Connect one LLM node to the chat (OpenRouter, LLM API, Ollama or local Qwen) and paste its key if it needs one.\n2. No pictures needed: describe the idea in the chat.\n3. Talk to the chat, ask for a prompt or a sequence and press **Use**: each scene runs, the clip goes to the Clip Bin.\n4. 🎞 **Continue** in the chat carries the last clip of the Clip Bin on.\n\n**Model:** Minimax-h3 Singularity Ref2VA v2 + DMAD 4-step LoRA, shift 12/3, lcm, 4 steps, one pass at the size of **Resolution**.\n\n**Second pass:** take `output` of *Sampling — one pass*, upscale and refine it, and send the refined frames to *Finish clip* through `delivery_images` (see the SimpleH3Chain README)."
+      ],
+      "widgets_values_named": {
+        "text": "## Singularity H3 T2V + Director Chat — one pass\n\n1. Connect one LLM node to the chat (OpenRouter, LLM API, Ollama or local Qwen) and paste its key if it needs one.\n2. No pictures needed: describe the idea in the chat.\n3. Talk to the chat, ask for a prompt or a sequence and press **Use**: each scene runs, the clip goes to the Clip Bin.\n4. 🎞 **Continue** in the chat carries the last clip of the Clip Bin on.\n\n**Model:** Minimax-h3 Singularity Ref2VA v2 + DMAD 4-step LoRA, shift 12/3, lcm, 4 steps, one pass at the size of **Resolution**.\n\n**Second pass:** take `output` of *Sampling — one pass*, upscale and refine it, and send the refined frames to *Finish clip* through `delivery_images` (see the SimpleH3Chain README)."
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 13,
+      "type": "DirectorChat",
+      "pos": [
+        660,
+        380
+      ],
+      "size": [
+        620,
+        1350
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "llm",
+          "name": "llm",
+          "type": "LLMMODEL",
+          "link": 4
+        },
+        {
+          "localized_name": "Seconds per Scene",
+          "name": "seconds_per_scene",
+          "shape": 7,
+          "type": "FLOAT",
+          "link": 5
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "wait_for_chat",
+          "name": "wait_for_chat",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "wait_for_chat"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "max_tokens",
+          "name": "max_tokens",
+          "type": "INT",
+          "widget": {
+            "name": "max_tokens"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "chat_state",
+          "name": "chat_state",
+          "type": "STRING",
+          "widget": {
+            "name": "chat_state"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reasoning",
+          "name": "reasoning",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "reasoning"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "skill",
+          "name": "skill",
+          "type": "COMBO",
+          "widget": {
+            "name": "skill"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "references",
+          "name": "references",
+          "type": "STRING",
+          "widget": {
+            "name": "references"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "script",
+          "name": "script",
+          "type": "STRING",
+          "widget": {
+            "name": "script"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "system_preset",
+          "name": "system_preset",
+          "type": "COMBO",
+          "widget": {
+            "name": "system_preset"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "director_craft",
+          "name": "director_craft",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "director_craft"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "send_video",
+          "name": "send_video",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "send_video"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "audio_refs",
+          "name": "audio_refs",
+          "type": "STRING",
+          "widget": {
+            "name": "audio_refs"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "video_refs",
+          "name": "video_refs",
+          "type": "STRING",
+          "widget": {
+            "name": "video_refs"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "saver",
+          "name": "saver",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "saver"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "edit_prompt",
+          "name": "edit_prompt",
+          "type": "STRING",
+          "links": [
+            6
+          ]
+        },
+        {
+          "localized_name": "continuous_scene_count",
+          "name": "continuous_scene_count",
+          "type": "INT",
+          "links": [
+            7
+          ]
+        },
+        {
+          "localized_name": "continue",
+          "name": "continue",
+          "type": "BOOLEAN",
+          "links": [
+            13
+          ]
+        },
+        {
+          "localized_name": "references",
+          "name": "references",
+          "type": "DIRECTOR_CHAT_REFS",
+          "links": null
+        }
+      ],
+      "title": "Director Chat — talk, then press Use",
+      "properties": {
+        "Node name for S&R": "DirectorChat"
+      },
+      "widgets_values": [
+        "",
+        true,
+        2000,
+        "{\"messages\":[],\"chosen\":\"\",\"go\":false,\"archive\":[],\"seen\":[],\"cont\":false,\"used\":null,\"sequence\":[],\"name\":\"\"}",
+        false,
+        "none",
+        "",
+        "",
+        "H3 T2V (text to video)",
+        false,
+        false,
+        "",
+        "",
+        false,
+        ""
+      ],
+      "widgets_values_named": {
+        "system_prompt": "",
+        "wait_for_chat": true,
+        "max_tokens": 2000,
+        "chat_state": "{\"messages\":[],\"chosen\":\"\",\"go\":false,\"archive\":[],\"seen\":[],\"cont\":false,\"used\":null,\"sequence\":[],\"name\":\"\"}",
+        "reasoning": false,
+        "skill": "none",
+        "references": "",
+        "script": "",
+        "system_preset": "H3 T2V (text to video)",
+        "director_craft": false,
+        "send_video": false,
+        "audio_refs": "",
+        "video_refs": "",
+        "saver": false,
+        "chat": ""
+      }
+    },
+    {
+      "id": 14,
+      "type": "PrimitiveFloat",
+      "pos": [
+        1320,
+        380
+      ],
+      "size": [
+        300,
+        58
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "value",
+          "name": "value",
+          "type": "FLOAT",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "FLOAT",
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "links": [
+            5,
+            8
+          ]
+        }
+      ],
+      "title": "Seconds per scene",
+      "properties": {
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "widgets_values": [
+        10
+      ],
+      "widgets_values_named": {
+        "value": 10
+      }
+    },
+    {
+      "id": 15,
+      "type": "ResolutionSelector",
+      "pos": [
+        1320,
+        508
+      ],
+      "size": [
+        300,
+        150
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "aspect_ratio",
+          "name": "aspect_ratio",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect_ratio"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "megapixels",
+          "name": "megapixels",
+          "type": "FLOAT",
+          "widget": {
+            "name": "megapixels"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "multiple",
+          "name": "multiple",
+          "type": "INT",
+          "widget": {
+            "name": "multiple"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "preview",
+          "name": "preview",
+          "shape": 7,
+          "type": "RESOLUTION_PREVIEW",
+          "widget": {
+            "name": "preview"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": [
+            10,
+            20
+          ]
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": [
+            11,
+            21
+          ]
+        }
+      ],
+      "title": "Resolution",
+      "properties": {
+        "Node name for S&R": "ResolutionSelector"
+      },
+      "widgets_values": [
+        "16:9 (Widescreen)",
+        1,
+        32
+      ],
+      "widgets_values_named": {
+        "aspect_ratio": "16:9 (Widescreen)",
+        "megapixels": 1,
+        "multiple": 32
+      }
+    },
+    {
+      "id": 16,
+      "type": "DirectorChatPreview",
+      "pos": [
+        1320,
+        728
+      ],
+      "size": [
+        300,
+        260
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Chosen prompt",
+      "properties": {
+        "Node name for S&R": "DirectorChatPreview"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "preview_text": ""
+      }
+    },
+    {
+      "id": 17,
+      "type": "SimpleH3CompactContinuousPlanJSON",
+      "pos": [
+        1720,
+        380
+      ],
+      "size": [
+        460,
+        190
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "link": 6
+        },
+        {
+          "localized_name": "scene_count",
+          "name": "scene_count",
+          "type": "INT",
+          "link": 7
+        },
+        {
+          "localized_name": "seconds_per_scene",
+          "name": "seconds_per_scene",
+          "type": "FLOAT",
+          "widget": {
+            "name": "seconds_per_scene"
+          },
+          "link": 8
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "plan_json",
+          "name": "plan_json",
+          "type": "STRING",
+          "links": [
+            9
+          ]
+        },
+        {
+          "localized_name": "scene_count",
+          "name": "scene_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "output_seconds",
+          "name": "output_seconds",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "localized_name": "status",
+          "name": "status",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Scene plan",
+      "properties": {
+        "Node name for S&R": "SimpleH3CompactContinuousPlanJSON"
+      },
+      "widgets_values": [
+        5,
+        0,
+        "randomize",
+        4
+      ],
+      "widgets_values_named": {
+        "seconds_per_scene": 5,
+        "seed": 0,
+        "control_after_generate": "randomize",
+        "steps": 4
+      }
+    },
+    {
+      "id": 18,
+      "type": "SimpleH3ChainPlan",
+      "pos": [
+        1720,
+        640
+      ],
+      "size": [
+        460,
+        274
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "plan_json_input",
+          "name": "plan_json_input",
+          "type": "STRING",
+          "link": 9
+        },
+        {
+          "localized_name": "block_config",
+          "name": "block_config",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "delivery_width",
+          "name": "delivery_width",
+          "shape": 7,
+          "type": "INT",
+          "link": null
+        },
+        {
+          "localized_name": "delivery_height",
+          "name": "delivery_height",
+          "shape": 7,
+          "type": "INT",
+          "link": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 10
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 11
+        },
+        {
+          "localized_name": "audio_mode",
+          "name": "audio_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "audio_mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "output_name",
+          "name": "output_name",
+          "type": "STRING",
+          "widget": {
+            "name": "output_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "base_preview",
+          "name": "base_preview",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "base_preview"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "plan",
+          "name": "plan",
+          "type": "H3_CHAIN_PLAN",
+          "links": [
+            12,
+            14
+          ]
+        },
+        {
+          "localized_name": "summary",
+          "name": "summary",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "clip_count",
+          "name": "clip_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "plan_preview",
+          "name": "plan_preview",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "base_preview",
+          "name": "base_preview",
+          "type": "BOOLEAN",
+          "links": null
+        }
+      ],
+      "title": "Plan",
+      "properties": {
+        "Node name for S&R": "SimpleH3ChainPlan"
+      },
+      "widgets_values": [
+        960,
+        544,
+        "generated_audio",
+        "",
+        true
+      ],
+      "widgets_values_named": {
+        "width": 960,
+        "height": 544,
+        "audio_mode": "generated_audio",
+        "output_name": "",
+        "base_preview": true
+      }
+    },
+    {
+      "id": 19,
+      "type": "SimpleH3PreviousClip",
+      "pos": [
+        1720,
+        984
+      ],
+      "size": [
+        460,
+        102
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "plan",
+          "name": "plan",
+          "type": "H3_CHAIN_PLAN",
+          "link": 12
+        },
+        {
+          "localized_name": "bin_name",
+          "name": "bin_name",
+          "type": "STRING",
+          "widget": {
+            "name": "bin_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "continue_previous",
+          "name": "continue_previous",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "continue_previous"
+          },
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "external_context",
+          "name": "external_context",
+          "type": "H3_CHAIN_EXTERNAL_CONTEXT",
+          "links": [
+            15
+          ]
+        },
+        {
+          "localized_name": "status",
+          "name": "status",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Continue — last clip of the Clip Bin",
+      "properties": {
+        "Node name for S&R": "SimpleH3PreviousClip"
+      },
+      "widgets_values": [
+        "",
+        false
+      ],
+      "widgets_values_named": {
+        "bin_name": "",
+        "continue_previous": false
+      }
+    },
+    {
+      "id": 20,
+      "type": "SimpleH3ChainLoopStart",
+      "pos": [
+        1720,
+        1156
+      ],
+      "size": [
+        460,
+        98
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "plan",
+          "name": "plan",
+          "type": "H3_CHAIN_PLAN",
+          "link": 14
+        },
+        {
+          "localized_name": "external_context",
+          "name": "external_context",
+          "shape": 7,
+          "type": "H3_CHAIN_EXTERNAL_CONTEXT",
+          "link": 15
+        },
+        {
+          "localized_name": "source_audio",
+          "name": "source_audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        },
+        {
+          "localized_name": "start_clip",
+          "name": "start_clip",
+          "type": "INT",
+          "widget": {
+            "name": "start_clip"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "flow",
+          "name": "flow",
+          "type": "H3_CHAIN_FLOW",
+          "links": [
+            47
+          ]
+        },
+        {
+          "localized_name": "state",
+          "name": "state",
+          "type": "H3_CHAIN_STATE",
+          "links": [
+            16
+          ]
+        },
+        {
+          "localized_name": "status",
+          "name": "status",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Loop start",
+      "properties": {
+        "Node name for S&R": "SimpleH3ChainLoopStart"
+      },
+      "widgets_values": [
+        1
+      ],
+      "widgets_values_named": {
+        "start_clip": 1
+      }
+    },
+    {
+      "id": 21,
+      "type": "SimpleH3ChainCurrent",
+      "pos": [
+        1720,
+        1324
+      ],
+      "size": [
+        460,
+        286
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "state",
+          "name": "state",
+          "type": "H3_CHAIN_STATE",
+          "link": 16
+        },
+        {
+          "localized_name": "source_audio",
+          "name": "source_audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "state",
+          "name": "state",
+          "type": "H3_CHAIN_STATE",
+          "links": [
+            25,
+            46,
+            48
+          ]
+        },
+        {
+          "localized_name": "clip_index",
+          "name": "clip_index",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "clip_count",
+          "name": "clip_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "shot_id",
+          "name": "shot_id",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            17,
+            19
+          ]
+        },
+        {
+          "localized_name": "noise_seed",
+          "name": "noise_seed",
+          "type": "INT",
+          "links": [
+            30
+          ]
+        },
+        {
+          "localized_name": "length",
+          "name": "length",
+          "type": "INT",
+          "links": [
+            22
+          ]
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "localized_name": "audio_start",
+          "name": "audio_start",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "localized_name": "audio_duration",
+          "name": "audio_duration",
+          "type": "FLOAT",
+          "links": null
+        },
+        {
+          "localized_name": "source_audio_slice",
+          "name": "source_audio_slice",
+          "type": "AUDIO",
+          "links": null
+        },
+        {
+          "localized_name": "status",
+          "name": "status",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Current scene",
+      "properties": {
+        "Node name for S&R": "SimpleH3ChainCurrent"
+      }
+    },
+    {
+      "id": 22,
+      "type": "MiniMaxH3ReferenceToVideo",
+      "pos": [
+        2260,
+        380
+      ],
+      "size": [
+        360,
+        304
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 18
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": 23
+        },
+        {
+          "localized_name": "audio_vae",
+          "name": "audio_vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": 24
+        },
+        {
+          "localized_name": "ref_image_0",
+          "name": "ref_images.ref_image_0",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "ref_video_0",
+          "name": "ref_videos.ref_video_0",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "ref_video_audio_0",
+          "name": "ref_video_audios.ref_video_audio_0",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        },
+        {
+          "localized_name": "ref_audio_0",
+          "name": "ref_audios.ref_audio_0",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": 19
+        },
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 20
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 21
+        },
+        {
+          "localized_name": "length",
+          "name": "length",
+          "type": "INT",
+          "widget": {
+            "name": "length"
+          },
+          "link": 22
+        },
+        {
+          "localized_name": "ref_image_size",
+          "name": "ref_image_size",
+          "type": "COMBO",
+          "widget": {
+            "name": "ref_image_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            26
+          ]
+        },
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            28
+          ]
+        }
+      ],
+      "title": "MiniMax H3 Ref2VA",
+      "properties": {
+        "Node name for S&R": "MiniMaxH3ReferenceToVideo"
+      },
+      "widgets_values": [
+        "",
+        1344,
+        768,
+        124,
+        "max"
+      ],
+      "widgets_values_named": {
+        "prompt": "",
+        "width": 1344,
+        "height": 768,
+        "length": 124,
+        "ref_image_size": "max"
+      }
+    },
+    {
+      "id": 23,
+      "type": "SimpleH3ChainContext",
+      "pos": [
+        2680,
+        380
+      ],
+      "size": [
+        380,
+        182
+      ],
+      "flags": {},
+      "order": 25,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "state",
+          "name": "state",
+          "type": "H3_CHAIN_STATE",
+          "link": 25
+        },
+        {
+          "localized_name": "conditioning",
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "link": 26
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 27
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "type": "LATENT",
+          "link": 28
+        },
+        {
+          "localized_name": "audio_vae",
+          "name": "audio_vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": 29
+        },
+        {
+          "localized_name": "block_config",
+          "name": "block_config",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "context_frames",
+          "name": "context_frames",
+          "type": "COMBO",
+          "widget": {
+            "name": "context_frames"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "audio_context_frames",
+          "name": "audio_context_frames",
+          "type": "COMBO",
+          "widget": {
+            "name": "audio_context_frames"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "context_type",
+          "name": "context_type",
+          "type": "COMBO",
+          "widget": {
+            "name": "context_type"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "audio_feather_ticks",
+          "name": "audio_feather_ticks",
+          "type": "INT",
+          "widget": {
+            "name": "audio_feather_ticks"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "composed_memory",
+          "name": "composed_memory",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "composed_memory"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "conditioning",
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "links": [
+            33
+          ]
+        },
+        {
+          "localized_name": "trim_frames",
+          "name": "trim_frames",
+          "type": "INT",
+          "links": [
+            44
+          ]
+        },
+        {
+          "localized_name": "is_continuation",
+          "name": "is_continuation",
+          "type": "BOOLEAN",
+          "links": null
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "type": "LATENT",
+          "links": [
+            38
+          ]
+        }
+      ],
+      "title": "Continuity",
+      "properties": {
+        "Node name for S&R": "SimpleH3ChainContext"
+      },
+      "widgets_values": [
+        "39",
+        "match_video",
+        "composed_av",
+        8,
+        "Previous Scene"
+      ],
+      "widgets_values_named": {
+        "context_frames": "39",
+        "audio_context_frames": "match_video",
+        "context_type": "composed_av",
+        "audio_feather_ticks": 8,
+        "composed_memory": "Previous Scene"
+      }
+    },
+    {
+      "id": 24,
+      "type": "RandomNoise",
+      "pos": [
+        2680,
+        704
+      ],
+      "size": [
+        380,
+        82
+      ],
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "noise_seed",
+          "name": "noise_seed",
+          "type": "INT",
+          "widget": {
+            "name": "noise_seed"
+          },
+          "link": 30
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "NOISE",
+          "name": "NOISE",
+          "type": "NOISE",
+          "links": [
+            34
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RandomNoise"
+      },
+      "widgets_values": [
+        0,
+        "randomize"
+      ],
+      "widgets_values_named": {
+        "noise_seed": 0,
+        "control_after_generate": "randomize"
+      }
+    },
+    {
+      "id": 25,
+      "type": "KSamplerSelect",
+      "pos": [
+        2680,
+        856
+      ],
+      "size": [
+        380,
+        58
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "SAMPLER",
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            36
+          ]
+        }
+      ],
+      "title": "Sampler — lcm",
+      "properties": {
+        "Node name for S&R": "KSamplerSelect"
+      },
+      "widgets_values": [
+        "lcm"
+      ],
+      "widgets_values_named": {
+        "sampler_name": "lcm"
+      }
+    },
+    {
+      "id": 26,
+      "type": "BasicScheduler",
+      "pos": [
+        2680,
+        984
+      ],
+      "size": [
+        380,
+        106
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 31
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "SIGMAS",
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            37
+          ]
+        }
+      ],
+      "title": "Scheduler — simple, 4 steps",
+      "properties": {
+        "Node name for S&R": "BasicScheduler"
+      },
+      "widgets_values": [
+        "simple",
+        4,
+        1
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 4,
+        "denoise": 1
+      }
+    },
+    {
+      "id": 27,
+      "type": "BasicGuider",
+      "pos": [
+        2680,
+        1160
+      ],
+      "size": [
+        380,
+        46
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 32
+        },
+        {
+          "localized_name": "conditioning",
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "link": 33
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "GUIDER",
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            35
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BasicGuider"
+      }
+    },
+    {
+      "id": 28,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        2680,
+        1276
+      ],
+      "size": [
+        380,
+        106
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "noise",
+          "name": "noise",
+          "type": "NOISE",
+          "link": 34
+        },
+        {
+          "localized_name": "guider",
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 35
+        },
+        {
+          "localized_name": "sampler",
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 36
+        },
+        {
+          "localized_name": "sigmas",
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 37
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 38
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "output",
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            39,
+            41,
+            50
+          ]
+        },
+        {
+          "localized_name": "denoised_output",
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": null
+        }
+      ],
+      "title": "Sampling — one pass",
+      "properties": {
+        "Node name for S&R": "SamplerCustomAdvanced"
+      }
+    },
+    {
+      "id": 29,
+      "type": "VAEDecode",
+      "pos": [
+        3120,
+        380
+      ],
+      "size": [
+        300,
+        46
+      ],
+      "flags": {},
+      "order": 28,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 39
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 40
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            43
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      }
+    },
+    {
+      "id": 30,
+      "type": "VAEDecodeAudio",
+      "pos": [
+        3120,
+        496
+      ],
+      "size": [
+        300,
+        46
+      ],
+      "flags": {},
+      "order": 29,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 41
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 42
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "AUDIO",
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            45
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecodeAudio"
+      }
+    },
+    {
+      "id": 31,
+      "type": "SimpleH3LoopTrim",
+      "pos": [
+        3120,
+        612
+      ],
+      "size": [
+        300,
+        122
+      ],
+      "flags": {},
+      "order": 30,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 43
+        },
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 45
+        },
+        {
+          "localized_name": "state",
+          "name": "state",
+          "shape": 7,
+          "type": "H3_CHAIN_STATE",
+          "link": 46
+        },
+        {
+          "localized_name": "trim_frames",
+          "name": "trim_frames",
+          "type": "INT",
+          "widget": {
+            "name": "trim_frames"
+          },
+          "link": 44
+        },
+        {
+          "localized_name": "delivery_frames",
+          "name": "delivery_frames",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "delivery_frames"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            49
+          ]
+        },
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            51
+          ]
+        }
+      ],
+      "title": "Trim the continuation overlap",
+      "properties": {
+        "Node name for S&R": "SimpleH3LoopTrim"
+      },
+      "widgets_values": [
+        0,
+        false
+      ],
+      "widgets_values_named": {
+        "trim_frames": 0,
+        "delivery_frames": false
+      }
+    },
+    {
+      "id": 32,
+      "type": "SimpleH3ChainSaveFinish",
+      "pos": [
+        3120,
+        804
+      ],
+      "size": [
+        300,
+        202
+      ],
+      "flags": {},
+      "order": 31,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "flow",
+          "name": "flow",
+          "type": "H3_CHAIN_FLOW",
+          "link": 47
+        },
+        {
+          "localized_name": "state",
+          "name": "state",
+          "type": "H3_CHAIN_STATE",
+          "link": 48
+        },
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 49
+        },
+        {
+          "localized_name": "sampled_latent",
+          "name": "sampled_latent",
+          "type": "LATENT",
+          "link": 50
+        },
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 51
+        },
+        {
+          "localized_name": "delivery_images",
+          "name": "delivery_images",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "source_audio",
+          "name": "source_audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": null
+        },
+        {
+          "localized_name": "preserve_recovery",
+          "name": "preserve_recovery",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "preserve_recovery"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "use_video_audio",
+          "name": "use_video_audio",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "use_video_audio"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "video_path",
+          "name": "video_path",
+          "type": "STRING",
+          "links": [
+            52
+          ]
+        },
+        {
+          "localized_name": "manifest",
+          "name": "manifest",
+          "type": "H3_CHAIN_MANIFEST",
+          "links": null
+        }
+      ],
+      "title": "Finish clip — to the Clip Bin",
+      "properties": {
+        "Node name for S&R": "SimpleH3ChainSaveFinish"
+      },
+      "widgets_values": [
+        false,
+        false
+      ],
+      "widgets_values_named": {
+        "preserve_recovery": false,
+        "use_video_audio": false
+      }
+    },
+    {
+      "id": 33,
+      "type": "SimpleH3ClipBin",
+      "pos": [
+        3480,
+        380
+      ],
+      "size": [
+        560,
+        900
+      ],
+      "flags": {},
+      "order": 32,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "video_path",
+          "name": "video_path",
+          "shape": 7,
+          "type": "STRING",
+          "link": 52
+        },
+        {
+          "localized_name": "bin_name",
+          "name": "bin_name",
+          "type": "STRING",
+          "widget": {
+            "name": "bin_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "final_name",
+          "name": "final_name",
+          "type": "STRING",
+          "widget": {
+            "name": "final_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [],
+      "title": "Clip Bin — clips, finals and prompts",
+      "properties": {
+        "Node name for S&R": "SimpleH3ClipBin",
+        "h3bin_pick": []
+      },
+      "widgets_values": [
+        "Sexy AI Studio/Clip_Bin",
+        "Final_%date:yyyy-MM-dd_HH-mm-ss%",
+        ""
+      ],
+      "widgets_values_named": {
+        "bin_name": "Sexy AI Studio/Clip_Bin",
+        "final_name": "Final_%date:yyyy-MM-dd_HH-mm-ss%",
+        "clip_bin": ""
+      }
+    }
+  ],
+  "links": [
+    [
+      1,
+      5,
+      0,
+      6,
+      0,
+      "MODEL"
+    ],
+    [
+      2,
+      6,
+      0,
+      7,
+      0,
+      "MODEL"
+    ],
+    [
+      3,
+      7,
+      0,
+      8,
+      0,
+      "MODEL"
+    ],
+    [
+      4,
+      1,
+      0,
+      13,
+      0,
+      "LLMMODEL"
+    ],
+    [
+      5,
+      14,
+      0,
+      13,
+      1,
+      "FLOAT"
+    ],
+    [
+      6,
+      13,
+      0,
+      17,
+      0,
+      "STRING"
+    ],
+    [
+      7,
+      13,
+      1,
+      17,
+      1,
+      "INT"
+    ],
+    [
+      8,
+      14,
+      0,
+      17,
+      2,
+      "FLOAT"
+    ],
+    [
+      9,
+      17,
+      0,
+      18,
+      0,
+      "STRING"
+    ],
+    [
+      10,
+      15,
+      0,
+      18,
+      4,
+      "INT"
+    ],
+    [
+      11,
+      15,
+      1,
+      18,
+      5,
+      "INT"
+    ],
+    [
+      12,
+      18,
+      0,
+      19,
+      0,
+      "H3_CHAIN_PLAN"
+    ],
+    [
+      13,
+      13,
+      2,
+      19,
+      2,
+      "BOOLEAN"
+    ],
+    [
+      14,
+      18,
+      0,
+      20,
+      0,
+      "H3_CHAIN_PLAN"
+    ],
+    [
+      15,
+      19,
+      0,
+      20,
+      1,
+      "H3_CHAIN_EXTERNAL_CONTEXT"
+    ],
+    [
+      16,
+      20,
+      1,
+      21,
+      0,
+      "H3_CHAIN_STATE"
+    ],
+    [
+      17,
+      21,
+      4,
+      16,
+      0,
+      "STRING"
+    ],
+    [
+      18,
+      9,
+      0,
+      22,
+      0,
+      "CLIP"
+    ],
+    [
+      19,
+      21,
+      4,
+      22,
+      7,
+      "STRING"
+    ],
+    [
+      20,
+      15,
+      0,
+      22,
+      8,
+      "INT"
+    ],
+    [
+      21,
+      15,
+      1,
+      22,
+      9,
+      "INT"
+    ],
+    [
+      22,
+      21,
+      6,
+      22,
+      10,
+      "INT"
+    ],
+    [
+      23,
+      10,
+      0,
+      22,
+      1,
+      "VAE"
+    ],
+    [
+      24,
+      11,
+      0,
+      22,
+      2,
+      "VAE"
+    ],
+    [
+      25,
+      21,
+      0,
+      23,
+      0,
+      "H3_CHAIN_STATE"
+    ],
+    [
+      26,
+      22,
+      0,
+      23,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      27,
+      10,
+      0,
+      23,
+      2,
+      "VAE"
+    ],
+    [
+      28,
+      22,
+      1,
+      23,
+      3,
+      "LATENT"
+    ],
+    [
+      29,
+      11,
+      0,
+      23,
+      4,
+      "VAE"
+    ],
+    [
+      30,
+      21,
+      5,
+      24,
+      0,
+      "INT"
+    ],
+    [
+      31,
+      8,
+      0,
+      26,
+      0,
+      "MODEL"
+    ],
+    [
+      32,
+      8,
+      0,
+      27,
+      0,
+      "MODEL"
+    ],
+    [
+      33,
+      23,
+      0,
+      27,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      34,
+      24,
+      0,
+      28,
+      0,
+      "NOISE"
+    ],
+    [
+      35,
+      27,
+      0,
+      28,
+      1,
+      "GUIDER"
+    ],
+    [
+      36,
+      25,
+      0,
+      28,
+      2,
+      "SAMPLER"
+    ],
+    [
+      37,
+      26,
+      0,
+      28,
+      3,
+      "SIGMAS"
+    ],
+    [
+      38,
+      23,
+      3,
+      28,
+      4,
+      "LATENT"
+    ],
+    [
+      39,
+      28,
+      0,
+      29,
+      0,
+      "LATENT"
+    ],
+    [
+      40,
+      10,
+      0,
+      29,
+      1,
+      "VAE"
+    ],
+    [
+      41,
+      28,
+      0,
+      30,
+      0,
+      "LATENT"
+    ],
+    [
+      42,
+      11,
+      0,
+      30,
+      1,
+      "VAE"
+    ],
+    [
+      43,
+      29,
+      0,
+      31,
+      0,
+      "IMAGE"
+    ],
+    [
+      44,
+      23,
+      1,
+      31,
+      3,
+      "INT"
+    ],
+    [
+      45,
+      30,
+      0,
+      31,
+      1,
+      "AUDIO"
+    ],
+    [
+      46,
+      21,
+      0,
+      31,
+      2,
+      "H3_CHAIN_STATE"
+    ],
+    [
+      47,
+      20,
+      0,
+      32,
+      0,
+      "H3_CHAIN_FLOW"
+    ],
+    [
+      48,
+      21,
+      0,
+      32,
+      1,
+      "H3_CHAIN_STATE"
+    ],
+    [
+      49,
+      31,
+      0,
+      32,
+      2,
+      "IMAGE"
+    ],
+    [
+      50,
+      28,
+      0,
+      32,
+      3,
+      "LATENT"
+    ],
+    [
+      51,
+      31,
+      1,
+      32,
+      4,
+      "AUDIO"
+    ],
+    [
+      52,
+      32,
+      0,
+      33,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "LLM (connect one to the chat)",
+      "bounding": [
+        -30,
+        -100,
+        1540,
+        332
+      ],
+      "color": "#3f5a7e",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "01 — Models",
+      "bounding": [
+        -30,
+        280,
+        620,
+        1076
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "02 — Director Chat / length / size",
+      "bounding": [
+        630,
+        280,
+        1020,
+        1480
+      ],
+      "color": "#a1309b",
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "03 — Plan / continue",
+      "bounding": [
+        1690,
+        280,
+        520,
+        1360
+      ],
+      "color": "#8a8a3f",
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "title": "04 — Generation (one pass)",
+      "bounding": [
+        2230,
+        280,
+        860,
+        1132
+      ],
+      "color": "#3f8a5e",
+      "flags": {}
+    },
+    {
+      "id": 6,
+      "title": "05 — Decode / finish / Clip Bin",
+      "bounding": [
+        3090,
+        280,
+        980,
+        1030
+      ],
+      "color": "#8a5a3f",
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.33,
+      "offset": [
+        120,
+        260
+      ]
+    }
+  },
+  "version": 0.4
+}
