@@ -1,0 +1,22 @@
+[project]
+name = "comfyui-simpleh3chain"
+version = "1.0.0"
+description = "Simple H3 Chain: MiniMax H3 scene chains in ComfyUI. Plan, continuity between clips, Clip Bin, Previous Clip, Ultimate Upscale and learned latent upscale; works with Director Chat for prompts, Continue, Auto and Review."
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = []
+classifiers = [
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+]
+
+[project.urls]
+Repository = "https://github.com/elgalardi/ComfyUI-SimpleH3Chain"
+Documentation = "https://github.com/elgalardi/ComfyUI-SimpleH3Chain#readme"
+"Bug Tracker" = "https://github.com/elgalardi/ComfyUI-SimpleH3Chain/issues"
+
+[tool.comfy]
+PublisherId = "elgalardi"
+DisplayName = "Simple H3 Chain"
+Icon = ""
+requires-comfyui = ">=0.38.0"
