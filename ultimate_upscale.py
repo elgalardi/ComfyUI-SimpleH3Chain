@@ -1788,6 +1788,27 @@ class SimpleH3SpatialSplitParams(io.ComfyNode):
 # main node
 # ---------------------------------------------------------------------------
 
+def _skip_hq_pass(latent, base_context_latent, state):
+    """HQ pass off: the first-pass AV latent goes on as the finished clip. Its tail is also stored as the
+    refined context, so a later clip continues from exactly these frames."""
+    source = base_context_latent if base_context_latent is not None else latent
+    samples = source["samples"]
+    if not is_h3_av_latent(samples):
+        raise ValueError("SimpleH3UltimateUpscale expects a MiniMax H3 AV latent (nested video [B,24,T,H,W] + audio [B,32,2,T])")
+    video, audio = samples.tensors[0], samples.tensors[1]
+    out = {"samples": comfy.nested_tensor.NestedTensor((video, audio))}
+    context = dict(source)
+    if state is not None:
+        context_frames = int(state["plan"]["compatibility"]["context_length"])
+        tail_tokens = min(tokens_for_frames(context_frames), int(video.shape[2]))
+        audio_tokens = min(round(context_frames * FRAME_RESCALE), int(audio.shape[-1]))
+        context["_simple_h3_refined_latent"] = {"samples": comfy.nested_tensor.NestedTensor((
+            video[:, :, -tail_tokens:].clone(), audio[..., -audio_tokens:].clone()))}
+    logging.info("Simple H3 Ultimate Upscale: HQ pass off, the first-pass latent %s is the finished clip.",
+                 tuple(video.shape[-2:]))
+    return out, [], [], context
+
+
 class SimpleH3UltimateUpscale(io.ComfyNode):
     """One node for the full latent re-enhancement pipeline."""
 
@@ -1823,6 +1844,11 @@ class SimpleH3UltimateUpscale(io.ComfyNode):
                                  tooltip="Skip this node\'s explicit H3 unloads. ComfyUI may still offload for VRAM pressure or VAE decoding. Turn off if memory is insufficient."),
                 io.Float.Input("cfg", default=1.0, min=0.0, max=100.0, step=0.1, round=0.01,
                                tooltip="CFG scale used when 'negative' is connected."),
+                io.Boolean.Input("hq_pass", default=True, label_on="on", label_off="off (one pass)",
+                                 tooltip="Off: skip this pass and send the first-pass result on unchanged (the base_context_latent "
+                                         "when it is connected, otherwise the latent input), so the clip is decoded at the first-pass "
+                                         "size. Keep the same setting for every clip of one final video: clips of different sizes "
+                                         "cannot be joined."),
                 H3_UPSCALE_PARAM.Input("latent_upscale_param", optional=True,
                                        tooltip="Output of 'SimpleH3 Latent Upscale with Model Params' (H3 3D upscaler) OR 'SimpleH3 Latent Upscale Params' (model-free interpolation). Leave unconnected to skip upscaling."),
                 H3_TEMPORAL_PARAM.Input("temporal_split_param", optional=True,
@@ -1849,7 +1875,10 @@ class SimpleH3UltimateUpscale(io.ComfyNode):
     def execute(cls, latent, conditioning, model, noise, sampler, sigmas,
                 negative=None, cfg=1.0,
                 temporal_split_param=None, spatial_split_param=None,
-                latent_upscale_param=None, keep_model_loaded=True, state=None, base_context_latent=None) -> io.NodeOutput:
+                latent_upscale_param=None, keep_model_loaded=True, state=None, base_context_latent=None,
+                hq_pass=True) -> io.NodeOutput:
+        if not hq_pass:
+            return io.NodeOutput(*_skip_hq_pass(latent, base_context_latent, state))
         samples = latent["samples"]
         if base_context_latent is not None:
             base_samples = base_context_latent.get("samples")
@@ -2074,7 +2103,9 @@ class SimpleH3UltimateUpscaleAdvanced(SimpleH3UltimateUpscale):
                 sampler_name, scheduler, start_at_step, end_at_step,
                 return_with_leftover_noise, negative=None, temporal_split_param=None,
                 spatial_split_param=None, latent_upscale_param=None,
-                keep_model_loaded=True, state=None, base_context_latent=None) -> io.NodeOutput:
+                keep_model_loaded=True, state=None, base_context_latent=None, hq_pass=True) -> io.NodeOutput:
+        if not hq_pass:
+            return io.NodeOutput(*_skip_hq_pass(latent, base_context_latent, state))
         schedule = comfy.samplers.KSampler(
             model, steps, device="cpu", sampler=sampler_name, scheduler=scheduler, denoise=1.0)
         sigmas = schedule.sigmas.clone()

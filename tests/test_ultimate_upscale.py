@@ -293,5 +293,31 @@ class UpscaleTests(unittest.TestCase):
                 sigmas=up.torch.tensor([1., 0.]), state=state)
 
 
+
+class HQPassOffTests(unittest.TestCase):
+    def test_off_sends_the_first_pass_latent_and_its_tail(self):
+        import torch, comfy.nested_tensor
+        video, audio = torch.randn(1, 24, 6, 8, 10), torch.randn(1, 32, 2, 35)
+        upscaled = {"samples": comfy.nested_tensor.NestedTensor((torch.randn(1, 24, 6, 16, 20), audio))}
+        base = {"samples": comfy.nested_tensor.NestedTensor((video, audio))}
+        state = {"plan": {"compatibility": {"context_length": 39}}, "index": 1}
+        for node in (up.SimpleH3UltimateUpscale, up.SimpleH3UltimateUpscaleAdvanced):
+            kwargs = dict(latent=upscaled, conditioning=[], model=None, state=state,
+                          base_context_latent=base, hq_pass=False)
+            if node is up.SimpleH3UltimateUpscale:
+                kwargs.update(noise=None, sampler=None, sigmas=None)
+            else:
+                kwargs.update(add_noise="enable", noise_seed=0, steps=1, cfg=1.0, sampler_name="lcm",
+                              scheduler="beta", start_at_step=0, end_at_step=1, return_with_leftover_noise="disable")
+            out, _, _, context = node.execute(**kwargs).result
+            self.assertTrue(torch.equal(out["samples"].tensors[0], video))
+            tail = context["_simple_h3_refined_latent"]["samples"]
+            self.assertEqual(tuple(tail.tensors[0].shape[-2:]), (8, 10))
+            self.assertTrue(torch.equal(tail.tensors[0], video[:, :, -tail.tensors[0].shape[2]:]))
+
+    def test_switch_is_a_widget_after_the_existing_ones(self):
+        ids = [i.id for i in up.SimpleH3UltimateUpscale.define_schema().inputs]
+        self.assertEqual(ids.index("hq_pass"), ids.index("cfg") + 1)
+
 if __name__ == '__main__':
     unittest.main(argv=[sys.argv[0]])
