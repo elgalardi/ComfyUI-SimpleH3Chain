@@ -157,6 +157,12 @@ def _h3_frame_length(seconds: float) -> int:
     # Subtract a tiny tolerance so an exactly frame-aligned decimal does not
     # jump a frame because of binary floating-point representation.
     requested = max(5, int(math.ceil(seconds * FPS - 1e-9)))
+    # Prefer the lengths that are also multiples of 3 (39, 90, 141, 192, 243, 294, 345): one video frame is
+    # 5/3 of an audio step, so only these put the end of a clip, and the context carried from it, exactly on
+    # the audio grid; off-grid lengths let the carried sound drift and build up clip after clip.
+    aligned = [n for n in range(39, MAX_H3_FRAMES + 1, 51)]
+    if aligned and requested <= aligned[-1]:
+        return min(aligned, key=lambda n: (abs(n - requested), -n))
     try:
         return _h3_frame_length_at_least(requested)
     except ValueError:
