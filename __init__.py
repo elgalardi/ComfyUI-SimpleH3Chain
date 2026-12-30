@@ -665,6 +665,14 @@ class SimpleH3ChainContext(_chain.MiniMaxH3ChainContext):
                     "default": "Previous Scene",
                     "tooltip": "Only composed_av: Previous Scene uses its earlier five-frame window. First Scene uses scene 1's saved five-frame window from scene 3 onward, retaining the immediate predecessor's final 34 frames and continuous audio. May reinforce outdated styling after deliberate changes.",
                 }),
+                "keystone": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Degradation protection for long continuations: the first frame of the clip that started "
+                               "this take (the first clip made with Use, before any drift) is locked into the first "
+                               "carried frame of every continued clip, so colour and brightness drift cannot stack up "
+                               "clip after clip. Starting a new scene (Use) starts a new keystone. That carried frame is "
+                               "never delivered. Method: roycho's keystone (NerdNotes / Geiru Context Suite).",
+                }),
             },
         }
 
@@ -673,6 +681,46 @@ class SimpleH3ChainContext(_chain.MiniMaxH3ChainContext):
     OUTPUT_TOOLTIPS = _chain.MiniMaxH3ChainContext.OUTPUT_TOOLTIPS + (
         "Masked latent ready for sampling. Connect this output to the sampler.",
     )
+
+    @staticmethod
+    def _keystone_of(state):
+        """The take's keystone (its first clip's first video latent, [1, C, 1, H, W]), or None."""
+        keystone = state.get("keystone_latent")
+        if keystone is not None:
+            return keystone
+        segment = next((item for item in state.get('segments', []) if int(item['index']) == 1), None)
+        if segment is None:
+            return None
+        try:
+            with safe_open(_chain._absolute_output_path(segment['checkpoint']), framework='pt', device='cpu') as checkpoint:
+                video = checkpoint.get_slice('video')
+                return (video[:, :, 0:1] if len(video.get_shape()) == 5 else video[:, 0:1].unsqueeze(0)).clone()
+        except Exception as error:  # noqa: BLE001 - no keystone is never an error
+            _chain._LOG.warning('Simple H3: no keystone (%s); this clip continues without it.', error)
+            return None
+
+    @classmethod
+    def _lock_keystone(cls, masked_latent, state):
+        """Put the keystone in the first carried video latent (already locked by the mask); the frame it replaces
+        is kept so the finished clip can have it back."""
+        keystone = cls._keystone_of(state)
+        if keystone is None:
+            _chain._LOG.warning('Simple H3: keystone is on, but this take has no first clip saved yet; skipped.')
+            return masked_latent
+        import comfy.nested_tensor
+        video, audio = masked_latent["samples"].unbind()
+        keystone = keystone if keystone.ndim == 5 else keystone.unsqueeze(0)
+        if tuple(keystone.shape[1:2] + keystone.shape[3:]) != tuple(video.shape[1:2] + video.shape[3:]):
+            _chain._LOG.warning('Simple H3: the keystone was made at another size %s (now %s); skipped.',
+                                tuple(keystone.shape[-2:]), tuple(video.shape[-2:]))
+            return masked_latent
+        result = masked_latent.copy()
+        result["_simple_h3_keystone_real"] = video[:, :, 0:1].clone()
+        video = video.clone()
+        video[:, :, 0:1] = keystone[:, :, 0:1].to(device=video.device, dtype=video.dtype)
+        result["samples"] = comfy.nested_tensor.NestedTensor((video, audio))
+        _chain._LOG.info('Simple H3: keystone locked into the first carried frame.')
+        return result
 
     @staticmethod
     def _first_scene_memory(state):
@@ -700,7 +748,7 @@ class SimpleH3ChainContext(_chain.MiniMaxH3ChainContext):
     def apply(
         self, state, conditioning, vae, latent, context_frames,
         audio_context_frames, context_type, audio_feather_ticks=8, audio_vae=None,
-        block_config=None, composed_memory="Previous Scene",
+        block_config=None, composed_memory="Previous Scene", keystone=False,
     ):
         if str(block_config or "").strip():
             try:
@@ -815,6 +863,8 @@ class SimpleH3ChainContext(_chain.MiniMaxH3ChainContext):
             masked_latent, trim = apply_masked_av_continuation(
                 latent, previous_latent, 39, audio_feather_ticks
             )
+            if keystone:
+                masked_latent = self._lock_keystone(masked_latent, state)
             head_trim = int(trim)
             tail_trim = max(0, int(planned_trim) - head_trim)
             return (

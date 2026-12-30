@@ -19,6 +19,9 @@ def save_continuation(video_path, state, images, sampled_latent):
     length = int(state["plan"]["compatibility"]["context_length"])
     tensors = {"video": video.contiguous(), "audio": audio.contiguous(),
                "context_frames": images[-length:].detach().cpu().contiguous()}
+    keystone = _keystone_to_keep(state, video, sampled_latent)
+    if keystone is not None:
+        tensors["keystone_video"] = keystone.detach().cpu().contiguous()
     refined = sampled_latent.get("_simple_h3_refined_latent") if isinstance(sampled_latent, dict) else None
     if isinstance(refined, dict):
         refined_video, refined_audio = _chain._compact_latent(refined)["samples"]
@@ -28,6 +31,25 @@ def save_continuation(video_path, state, images, sampled_latent):
     import os
     os.replace(path + ".tmp", path)
     return path
+
+
+def _keystone_to_keep(state, video, sampled_latent):
+    """The keystone the next continuation should use: the one locked into this clip, the one this take already
+    had, or, for a take that starts here, this clip's own clean first latent."""
+    if isinstance(sampled_latent, dict) and "_simple_h3_keystone_real" in sampled_latent:
+        return video[:, :, 0:1]
+    inherited = state.get("keystone_latent") if isinstance(state, dict) else None
+    if inherited is not None:
+        return inherited if inherited.ndim == 5 else inherited.unsqueeze(0)
+    if not isinstance(state, dict) or state.get("external_context"):
+        return None
+    if int(state.get("index", 1)) <= 1:
+        return video[:, :, 0:1]
+    try:  # a take of several scenes in one run: scene 1's first latent
+        from . import SimpleH3ChainContext
+        return SimpleH3ChainContext._keystone_of(state)
+    except Exception:  # noqa: BLE001 - no keystone is never an error
+        return None
 
 
 class SimpleH3ChainSaveFinish(_chain.MiniMaxH3ChainLoopEnd):

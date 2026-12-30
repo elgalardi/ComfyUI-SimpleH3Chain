@@ -1796,7 +1796,14 @@ def _skip_hq_pass(latent, base_context_latent, state):
     if not is_h3_av_latent(samples):
         raise ValueError("SimpleH3UltimateUpscale expects a MiniMax H3 AV latent (nested video [B,24,T,H,W] + audio [B,32,2,T])")
     video, audio = samples.tensors[0], samples.tensors[1]
-    out = {"samples": comfy.nested_tensor.NestedTensor((video, audio))}
+    real = source.get("_simple_h3_keystone_real") if isinstance(source, dict) else None
+    if real is not None and tuple(real.shape[-2:]) == tuple(video.shape[-2:]):
+        # the keystone only guided sampling: the finished clip gets its real first frame back
+        delivered = video.clone()
+        delivered[:, :, 0:1] = real.to(device=video.device, dtype=video.dtype)
+    else:
+        delivered = video
+    out = {"samples": comfy.nested_tensor.NestedTensor((delivered, audio))}
     context = dict(source)
     if state is not None:
         context_frames = int(state["plan"]["compatibility"]["context_length"])

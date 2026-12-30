@@ -97,6 +97,8 @@ def load_continuation(clip_path):
     exact = {"previous_latent": {"samples": [tensors["video"], tensors["audio"]]}}
     if "refined_video" in tensors and "refined_audio" in tensors:
         exact["previous_refined_latent"] = {"samples": [tensors["refined_video"], tensors["refined_audio"]]}
+    # the take's keystone (its first clip's first latent); a clip saved before keystones were kept gives its own
+    exact["keystone_latent"] = tensors["keystone_video"] if "keystone_video" in tensors else tensors["video"][:, :, 0:1]
     return exact
 
 

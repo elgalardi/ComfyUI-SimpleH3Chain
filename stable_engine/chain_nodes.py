@@ -1477,6 +1477,9 @@ def _initial_state(plan: dict[str, Any], start_clip: int,
             "previous_audio": (
                 external_context.get("context_audio")
                 if isinstance(external_context, dict) else None),
+            "keystone_latent": (
+                external_context.get("keystone_latent")
+                if isinstance(external_context, dict) else None),
             "external_context": bool(external_context is not None),
             "segments": [],
             "resumed_from": 0,
