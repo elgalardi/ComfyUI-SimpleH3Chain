@@ -47,6 +47,27 @@ Use a new run name after switching this selector. Keep `Previous Scene` for stor
 whose wardrobe/location intentionally evolves: First Scene is a fixed visual anchor,
 not an automatic detector of narrative changes.
 
+### Keystone (degradation protection for long continuations)
+
+`SimpleH3ChainContext` has a **keystone** switch (off by default). On, every
+continued clip gets the first latent of the clip that started the take (the
+first clip made with Use, before any drift) locked into its first carried frame,
+so colour and brightness drift cannot stack up clip after clip. The keystone is
+saved in each clip's `.h3ctx.safetensors` and travels with the take; starting a
+new scene starts a new keystone. That carried frame is never delivered (the
+one-pass route puts the real frame back). Method: roycho's keystone
+([NerdNotes](https://github.com/roycho87/NerdNotes) /
+[Geiru Context Suite](https://github.com/roycho87/geiru_context_suite)).
+
+Durations now snap to the H3 lengths that are also multiples of 3 (90, 141,
+192, 243, 294, 345 frames): only these put a clip's end and its carried context
+exactly on the audio grid (40 audio steps a second against 24 frames), so the
+carried sound cannot drift and build up down a chain. 10 s stays 243 frames.
+
+`SimpleH3UltimateUpscale` has an **hq_pass** switch: off sends the first-pass
+latent on unchanged as the finished clip (one-pass tests). Keep the same setting
+for every clip of one final video.
+
 This is a fixed two-window experiment, not Context Loop's full arbitrary-source
 builder or an assistant. It may recover appearance outside the last camera
 view, but can also reinforce outdated wardrobe/location or weaken continuity.

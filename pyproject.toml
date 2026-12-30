@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-simpleh3chain"
-version = "1.0.0"
+version = "1.1.0"
 description = "Simple H3 Chain: MiniMax H3 scene chains in ComfyUI. Plan, continuity between clips, Clip Bin, Previous Clip, Ultimate Upscale and learned latent upscale; works with Director Chat for prompts, Continue, Auto and Review."
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
